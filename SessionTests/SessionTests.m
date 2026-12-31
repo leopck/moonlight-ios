@@ -104,6 +104,9 @@
         [self waitFor:desktop seconds:5];
         [self save:@"04-apps"];
         [desktop tap];
+        if (i > 0 && [_app.buttons[@"Resume App"] waitForExistenceWithTimeout:10]) {
+            [_app.buttons[@"Resume App"] tap];
+        }
         [self waitFor:handle seconds:60];
         if (![_app.alerts.firstMatch waitForExistenceWithTimeout:40]) {
             break;
@@ -137,6 +140,7 @@
     }
     [NSThread sleepForTimeInterval:8];
     [self save:@"09-pasted"];
+    XCTAssertFalse(_app.buttons[@"productivity.Paste"].exists, @"The menu stays open after Paste");
 
     [self openSessionMenu];
     [[self waitFor:_app.buttons[@"productivity.Disconnect"] seconds:20] tap];

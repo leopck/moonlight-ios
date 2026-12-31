@@ -609,9 +609,11 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 }
 
 - (void)menuRequestedPaste {
-    if (_connectionHasStarted) {
-        [_streamMan pasteFromUserAction];
-    }
+    [self dismissSessionMenuThen:^{
+        if (self->_connectionHasStarted) {
+            [self->_streamMan pasteFromUserAction];
+        }
+    }];
 }
 
 - (BOOL)handleMonitorFailure:(NSString *)message {
