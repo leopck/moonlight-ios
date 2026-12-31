@@ -916,35 +916,28 @@
 
 - (void)onKeyboardPressed:(UITextField *)textField {
     NSString* inputText = textField.text;
+#if !TARGET_OS_TV
+    // A modifier that was tapped once is for one key only, also when that key is on
+    // the on-screen keyboard. If it stayed down, the next letters would become
+    // shortcuts on the PC.
+    int16_t latched[4];
+    size_t latchedCount = ProductivityReleaseLatched(&modifierState, latched);
+    NSMutableArray<NSNumber *> *releases = [NSMutableArray array];
+    for (size_t i = 0; i < latchedCount; i++) {
+        [releases addObject:@(latched[i])];
+        [keysDown removeObject:@(latched[i])];
+    }
+    if (latchedCount != 0) {
+        [productivityKeyBar updateModifierState:&modifierState];
+    }
+#endif
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-        // If the text became empty, we know the user pressed the backspace key.
-        if ([inputText isEqual:@""]) {
-            LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
-            usleep(50 * 1000);
-            LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
-        } else {
-            // Character 0 will be our known sentinel value
-            
-            // Check if any characters exist which can't be represented in a basic key event
-            for (int i = 1; i < [inputText length]; i++) {
-                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
-                if (event.keycode == 0) {
-                    // We found an unknown key, so send the entire string as UTF-8
-                    const char* utf8String = [inputText UTF8String];
-                    
-                    // Skip the first character which is our sentinel
-                    LiSendUtf8TextEvent(utf8String + 1, (int)strlen(utf8String) - 1);
-                    return;
-                }
-            }
-            
-            // We didn't find any unknown characters, so send them all as basic key events
-            for (int i = 1; i < [inputText length]; i++) {
-                struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
-                assert(event.keycode != 0);
-                [self sendLowLevelEvent:event];
-            }
+        [self sendTypedText:inputText];
+#if !TARGET_OS_TV
+        for (NSNumber *keyCode in releases) {
+            LiSendKeyboardEvent(keyCode.shortValue, KEY_ACTION_UP, 0);
         }
+#endif
     });
     
     // Reset text field back to known state
@@ -953,6 +946,37 @@
     // Move the insertion point back to the end of the text box
     UITextRange *textRange = [textField textRangeFromPosition:textField.endOfDocument toPosition:textField.endOfDocument];
     [textField setSelectedTextRange:textRange];
+}
+
+- (void)sendTypedText:(NSString *)inputText {
+    // If the text became empty, we know the user pressed the backspace key.
+    if ([inputText isEqual:@""]) {
+        LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
+        usleep(50 * 1000);
+        LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
+    } else {
+        // Character 0 will be our known sentinel value
+        
+        // Check if any characters exist which can't be represented in a basic key event
+        for (int i = 1; i < [inputText length]; i++) {
+            struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
+            if (event.keycode == 0) {
+                // We found an unknown key, so send the entire string as UTF-8
+                const char* utf8String = [inputText UTF8String];
+                
+                // Skip the first character which is our sentinel
+                LiSendUtf8TextEvent(utf8String + 1, (int)strlen(utf8String) - 1);
+                return;
+            }
+        }
+        
+        // We didn't find any unknown characters, so send them all as basic key events
+        for (int i = 1; i < [inputText length]; i++) {
+            struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
+            assert(event.keycode != 0);
+            [self sendKeyAndWait:event];
+        }
+    }
 }
 
 - (void)specialCharPressed:(UIKeyCommand *)cmd {
@@ -968,19 +992,23 @@
 
 - (void)sendLowLevelEvent:(struct KeyEvent)event {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-        // When we want to send a modified key (like uppercase letters) we need to send the
-        // modifier ("shift") seperately from the key itself.
-        if (event.modifier != 0) {
-            LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_DOWN, event.modifier);
-        }
-        // Let the host know these are not (necessarily) normalized to US English scancodes
-        LiSendKeyboardEvent2(event.keycode, KEY_ACTION_DOWN, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
-        usleep(50 * 1000);
-        LiSendKeyboardEvent2(event.keycode, KEY_ACTION_UP, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
-        if (event.modifier != 0) {
-            LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_UP, event.modifier);
-        }
+        [self sendKeyAndWait:event];
     });
+}
+
+- (void)sendKeyAndWait:(struct KeyEvent)event {
+    // When we want to send a modified key (like uppercase letters) we need to send the
+    // modifier ("shift") seperately from the key itself.
+    if (event.modifier != 0) {
+        LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_DOWN, event.modifier);
+    }
+    // Let the host know these are not (necessarily) normalized to US English scancodes
+    LiSendKeyboardEvent2(event.keycode, KEY_ACTION_DOWN, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
+    usleep(50 * 1000);
+    LiSendKeyboardEvent2(event.keycode, KEY_ACTION_UP, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
+    if (event.modifier != 0) {
+        LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_UP, event.modifier);
+    }
 }
 
 - (BOOL)canBecomeFirstResponder {
