@@ -14,7 +14,7 @@ final class Pattern: NSView {
             NSRect(x: CGFloat(index) * width, y: 0, width: width, height: bounds.height).fill()
         }
         NSColor.black.setFill()
-        let x = CGFloat(step * 8 % Int(bounds.width))
+        let x = CGFloat(step * 48 % Int(bounds.width))
         NSRect(x: x, y: 0, width: bounds.width / 8, height: bounds.height / 2).fill()
     }
 
@@ -51,5 +51,5 @@ window.level = .screenSaver
 window.makeKeyAndOrderFront(nil)
 window.makeFirstResponder(pattern)
 app.activate(ignoringOtherApps: true)
-Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { _ in pattern.advance() }
+Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in pattern.advance() }
 app.run()

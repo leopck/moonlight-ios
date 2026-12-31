@@ -42,6 +42,30 @@ allow() {
     VALUES ('$1', '$2', 1, 2, 0, 1, 'UNUSED', 0, 1583997993);" || true
 }
 
+# This machine is small. Everything heavy goes first and alone.
+UDID=$(python3 "$HERE/../select_simulator.py" "$DEVICE" --id)
+TEST=(-project Moonlight.xcodeproj -scheme SessionTests -parallel-testing-enabled NO
+  -destination "platform=iOS Simulator,id=$UDID"
+  # iOS keeps keys only for signed apps. "-" is a local signature without an account.
+  CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
+xcodebuild build-for-testing "${TEST[@]}" >"$OUT/build.log" 2>&1 \
+  || { grep ' error:' "$OUT/build.log"; echo "FAILED: the build"; exit 1; }
+echo "ok: built after $SECONDS s"
+
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+xcrun simctl boot "$UDID" || true
+xcrun simctl bootstatus "$UDID" -b >"$OUT/boot.log" 2>&1
+echo "ok: $DEVICE started after $SECONDS s"
+# A new device is busy with its first setup for some minutes.
+for _ in $(seq 40); do
+  [[ $(sysctl -n vm.loadavg | awk '{print ($2 < 4)}') == 1 ]] && break
+  sleep 10
+done
+echo "ok: load $(sysctl -n vm.loadavg) after $SECONDS s"
+xcrun simctl spawn "$UDID" log stream --style compact --level info \
+  --predicate 'process == "SecondDesk" AND NOT subsystem BEGINSWITH "com.apple"' >"$OUT/app.log" 2>&1 &
+PIDS+=($!)
+
 echo "::group::Start the host"
 case $(uname -m) in arm64) ASSET=Sunshine-macOS-arm64.dmg ;; *) ASSET=Sunshine-macOS-x86_64.dmg ;; esac
 curl -fsSL "https://github.com/LizardByte/Sunshine/releases/latest/download/$ASSET" -o "$OUT/../sunshine.dmg"
@@ -103,29 +127,16 @@ PIDS+=($!)
 ) &
 PIDS+=($!)
 
-# Start the device before the test, because a first start takes minutes here.
-defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-UDID=$(python3 "$HERE/../select_simulator.py" "$DEVICE" --id)
-xcrun simctl boot "$UDID" || true
-xcrun simctl bootstatus "$UDID" -b >"$OUT/boot.log" 2>&1
-echo "ok: $DEVICE started after $SECONDS s"
-xcrun simctl spawn "$UDID" log stream --style compact --level debug \
-  --predicate 'process == "SecondDesk" AND NOT subsystem BEGINSWITH "com.apple"' >"$OUT/app.log" 2>&1 &
-PIDS+=($!)
-export TEST_RUNNER_SESSION_FOLDER="$OUT"
-export TEST_RUNNER_SESSION_HOST="$ADDRESS"
-TEST=(-project Moonlight.xcodeproj -scheme SessionTests -parallel-testing-enabled NO
-  -destination "platform=iOS Simulator,id=$UDID"
-  # iOS keeps keys only for signed apps. "-" is a local signature without an account.
-  CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
-xcodebuild build-for-testing "${TEST[@]}" >"$OUT/build.log" 2>&1 \
-  || { grep ' error:' "$OUT/build.log"; echo "FAILED: the build"; exit 1; }
-echo "ok: built after $SECONDS s"
 # A simulator that hangs must not use up the whole job.
 (sleep 1500; echo "FAILED: the session took too long"; pkill xcodebuild) &
 PIDS+=($!)
 status=0
 xcodebuild test-without-building "${TEST[@]}" >"$OUT/xcodebuild.log" 2>&1 || status=$?
+if grep -q 'failed to initialize for UI testing' "$OUT/xcodebuild.log"; then
+  echo "the device was not ready for the test, again"
+  status=0
+  xcodebuild test-without-building "${TEST[@]}" >"$OUT/xcodebuild.log" 2>&1 || status=$?
+fi
 grep -E "Test [Cc]ase|: error:" "$OUT/xcodebuild.log" | tail -30 || true
 cat "$OUT/pattern.log"
 ((status == 0)) || { echo "FAILED: the app did not get through the session"; tail -60 "$HOST_LOG"; exit 1; }

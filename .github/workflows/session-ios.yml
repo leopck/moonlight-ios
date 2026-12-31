@@ -16,7 +16,7 @@ jobs:
   session:
     name: Real session on ${{ matrix.device }}
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
