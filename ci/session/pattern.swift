@@ -51,5 +51,12 @@ window.level = .screenSaver
 window.makeKeyAndOrderFront(nil)
 window.makeFirstResponder(pattern)
 app.activate(ignoringOtherApps: true)
-Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in pattern.advance() }
+Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+    pattern.advance()
+    // A question from macOS would otherwise keep the keyboard.
+    if !window.isKeyWindow {
+        app.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+}
 app.run()
