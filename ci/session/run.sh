@@ -16,6 +16,10 @@ PIDS=()
 cleanup() {
   local status=$?
   screencapture -x "$OUT/mac-screen.png" 2>/dev/null || true
+  # Reading the log afterwards is cheaper than following it.
+  xcrun simctl spawn "${UDID:-booted}" log show --last 30m --style compact --info \
+    --predicate 'process == "SecondDesk" AND NOT subsystem BEGINSWITH "com.apple" AND sender BEGINSWITH "SecondDesk"' \
+    >"$OUT/app.log" 2>&1 || true
   for pid in ${PIDS[@]+"${PIDS[@]}"}; do kill -9 "$pid" 2>/dev/null || true; done
   exit "$status"
 }
@@ -57,16 +61,13 @@ defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 xcrun simctl boot "$UDID" || true
 xcrun simctl bootstatus "$UDID" -b >"$OUT/boot.log" 2>&1
 echo "ok: $DEVICE started after $SECONDS s"
-# A new device is busy with its first setup for some minutes.
-for _ in $(seq 18); do
-  [[ $(sysctl -n vm.loadavg | awk '{print ($2 < 8)}') == 1 ]] && break
-  sleep 10
-done
-echo "ok: load $(sysctl -n vm.loadavg) after $SECONDS s"
-ps -Aro %cpu,comm | awk 'NR <= 12 { n = split($0, part, "/"); print $1, part[n] }'
-xcrun simctl spawn "$UDID" log stream --style compact --level info \
-  --predicate 'process == "SecondDesk" AND NOT subsystem BEGINSWITH "com.apple"' >"$OUT/app.log" 2>&1 &
+# No introduction to swipe typing, which covers the keyboard once.
+xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+# Wallpapers and photo analysis take most of this small machine. Freeze them.
+(while sleep 5; do pkill -STOP 'WeatherPoster|GradientPoster|mediaanalysisd|photoanalysisd|BackgroundShortcutRunner'; done) &
 PIDS+=($!)
+sleep 120
+ps -Aro %cpu,comm | awk 'NR <= 12 { n = split($0, part, "/"); print $1, part[n] }'
 
 echo "::group::Start the host"
 case $(uname -m) in arm64) ASSET=Sunshine-macOS-arm64.dmg ;; *) ASSET=Sunshine-macOS-x86_64.dmg ;; esac

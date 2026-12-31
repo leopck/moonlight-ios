@@ -663,15 +663,7 @@ static void appendHostCandidate(NSMutableArray<NSString *> *candidates, NSString
 
 - (void) showAddHostWithAddress:(NSString*)address {
     Log(LOG_D, @"Clicked add host");
-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add computer" message:@"Enter the PC address, its Tailscale machine name, or its 100.x Tailscale address." preferredStyle:UIAlertControllerStyleAlert];
-#if !TARGET_OS_TV
-    [alertController addAction:[UIAlertAction actionWithTitle:@"Away from home help" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        [ProductivityPages showAwayHelpFrom:[self activeViewController]];
-    }]];
-    [alertController addAction:[UIAlertAction actionWithTitle:@"About SecondDesk" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        [ProductivityPages showAboutFrom:[self activeViewController]];
-    }]];
-#endif
+    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add computer" message:@"Name or address of the PC. Away from home, its Tailscale name or 100.x address." preferredStyle:UIAlertControllerStyleAlert];
     [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [alertController addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
         NSString* hostAddress = [((UITextField*)[[alertController textFields] objectAtIndex:0]).text trim];
@@ -1141,6 +1133,21 @@ static void appendHostCandidate(NSMutableArray<NSString *> *candidates, NSString
     [_upButton setAction:@selector(showHostSelectionView)];
     [self disableUpButton];
     
+    // Not in the "Add computer" dialog: more than two buttons there push "OK" out of
+    // view on an iPhone with the keyboard open.
+    __weak typeof(self) weakSelf = self;
+    UIMenu *helpMenu = [UIMenu menuWithChildren:@[
+        [UIAction actionWithTitle:@"Away from home" image:nil identifier:nil handler:^(UIAction *action) {
+            [ProductivityPages showAwayHelpFrom:[weakSelf activeViewController]];
+        }],
+        [UIAction actionWithTitle:@"About SecondDesk" image:nil identifier:nil handler:^(UIAction *action) {
+            [ProductivityPages showAboutFrom:[weakSelf activeViewController]];
+        }],
+    ]];
+    UIBarButtonItem *helpButton = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"questionmark.circle"] menu:helpMenu];
+    helpButton.accessibilityLabel = @"Help";
+    self.navigationItem.leftBarButtonItems = @[_settingsButton, helpButton];
+
     // Set the gesture
     [self.view addGestureRecognizer:self.revealViewController.panGestureRecognizer];
     
