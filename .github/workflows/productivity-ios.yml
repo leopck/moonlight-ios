@@ -59,6 +59,7 @@ jobs:
             -destination "platform=iOS Simulator,name=${{ steps.simulators.outputs.ipad }}" \
             CODE_SIGNING_ALLOWED=NO
       - name: Save screenshots
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: seconddesk-screenshots
