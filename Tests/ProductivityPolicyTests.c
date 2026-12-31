@@ -79,8 +79,38 @@ static void testDisplayMapping(void) {
     assert(!ProductivityDefaultDirectTouch(false));
 }
 
+
+static void testClipboardDirectionAndActions(void) {
+    ProductivityClipboardNewer newer = PRODUCTIVITY_CLIP_PHONE;
+    assert(ProductivityChoosePasteAction(newer, true, false, true) == PRODUCTIVITY_PASTE_SEND_AND_CTRL_V);
+    ProductivityClipboardNoteEvent(&newer, PRODUCTIVITY_CLIP_FROM_HOST);
+    assert(newer == PRODUCTIVITY_CLIP_PC);
+    assert(ProductivityChoosePasteAction(newer, true, false, true) == PRODUCTIVITY_PASTE_CTRL_V_ONLY);
+    ProductivityClipboardNoteEvent(&newer, PRODUCTIVITY_CLIP_LOCAL_CHANGED);
+    assert(newer == PRODUCTIVITY_CLIP_PHONE);
+    assert(ProductivityChoosePasteAction(newer, false, false, true) == PRODUCTIVITY_PASTE_CTRL_V_ONLY);
+    assert(ProductivityChoosePasteAction(newer, false, true, true) == PRODUCTIVITY_PASTE_SEND_AND_CTRL_V);
+    ProductivityClipboardNoteEvent(&newer, PRODUCTIVITY_CLIP_SENT);
+    assert(newer == PRODUCTIVITY_CLIP_PHONE);
+    assert(ProductivityChoosePasteAction(newer, true, false, false) == PRODUCTIVITY_PASTE_TYPE_TEXT);
+    ProductivityClipboardNoteEvent(&newer, PRODUCTIVITY_CLIP_FROM_HOST);
+    assert(ProductivityChoosePasteAction(newer, false, false, false) == PRODUCTIVITY_PASTE_NONE);
+}
+
+static void testConnectionGates(void) {
+    assert(!ProductivityShouldReconnectAfterFailure(false));
+    assert(ProductivityShouldReconnectAfterFailure(true));
+    assert(!ProductivityShouldReconnectForNetworkChange(true, true, true, true));
+    assert(!ProductivityShouldReconnectForNetworkChange(true, false, false, false));
+    assert(!ProductivityShouldReconnectForNetworkChange(false, false, true, true));
+    assert(ProductivityShouldReconnectForNetworkChange(true, false, true, false));
+    assert(ProductivityShouldReconnectForNetworkChange(true, false, false, true));
+}
+
 int main(void) {
     testQuality();
+    testClipboardDirectionAndActions();
+    testConnectionGates();
     testReconnect();
     testModifiers();
     testDisplayMapping();

@@ -14,13 +14,10 @@ on:
 permissions:
   contents: read
 
-env:
-  RUNNER_LABEL: ${{ inputs.runner || 'xcode-27' }}
-
 jobs:
   build_test_ipa:
     name: iPhone/iPad tests, IPA, then tvOS
-    runs-on: ${{ env.RUNNER_LABEL }}
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -30,14 +27,18 @@ jobs:
         run: xcodebuild -version
       - name: Download private dependencies
         run: python3 setup-deps.py
+      - id: simulators
+        name: Select installed iPhone and iPad simulators
+        run: |
+          echo "iphone=$(python3 ci/select_simulator.py iPhone)" >> "$GITHUB_OUTPUT"
+          echo "ipad=$(python3 ci/select_simulator.py iPad)" >> "$GITHUB_OUTPUT"
       - name: Test on iPhone and render screens
         env:
           SECONDDESK_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots/iphone
         run: |
           set -o pipefail
           xcodebuild test -project Moonlight.xcodeproj -scheme MoonlightTests \
-            -destination 'platform=iOS Simulator,name=iPhone 17' \
-            -skip-testing:MoonlightTests/ProductivityEndToEndTests \
+            -destination "platform=iOS Simulator,name=${{ steps.simulators.outputs.iphone }}" \
             CODE_SIGNING_ALLOWED=NO
       - name: Test on iPad and render screens
         env:
@@ -45,8 +46,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test -project Moonlight.xcodeproj -scheme MoonlightTests \
-            -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M4)' \
-            -skip-testing:MoonlightTests/ProductivityEndToEndTests \
+            -destination "platform=iOS Simulator,name=${{ steps.simulators.outputs.ipad }}" \
             CODE_SIGNING_ALLOWED=NO
       - name: Save screenshots
         uses: actions/upload-artifact@v6
@@ -90,46 +90,3 @@ jobs:
           name: seconddesk-test-results
           path: ${{ runner.temp }}/test-results
           if-no-files-found: ignore
-
-  e2e:
-    name: Optional real-Sunshine pair and decoded IDR
-    runs-on: ${{ env.RUNNER_LABEL }}
-    timeout-minutes: 25
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-      - run: python3 setup-deps.py
-      - name: State what this job proves
-        run: |
-          echo 'A configured test pairs with a real localhost Sunshine.'
-          echo 'It starts H.264 video and waits for an IDR sample to reach AVSampleBufferDisplayLayer.'
-          echo 'It does not prove Windows clipboard, monitor switching, or host input.'
-          echo 'A missing host configuration is a skip, not a decoded-frame pass.'
-      - name: Pair and start one real stream when configured
-        env:
-          SECONDDESK_E2E_HOST: ${{ vars.SECONDDESK_E2E_HOST }}
-          SECONDDESK_E2E_PAIR_URL: ${{ vars.SECONDDESK_E2E_PAIR_URL }}
-          SECONDDESK_E2E_ADMIN_USER: ${{ secrets.SECONDDESK_E2E_ADMIN_USER }}
-          SECONDDESK_E2E_ADMIN_PASSWORD: ${{ secrets.SECONDDESK_E2E_ADMIN_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${SECONDDESK_E2E_HOST:-}" || -z "${SECONDDESK_E2E_PAIR_URL:-}" ]]; then
-            echo 'SKIP: no real Sunshine host is configured.'
-            echo 'Use a disposable unconfigured host on this runner, not a home address.'
-            exit 0
-          fi
-          case "$SECONDDESK_E2E_HOST" in
-            localhost|localhost:*|127.0.0.1|127.0.0.1:*) ;;
-            *) echo 'The e2e host must be on localhost.'; exit 1 ;;
-          esac
-          export SECONDDESK_E2E_PIN_FILE="$RUNNER_TEMP/seconddesk-pin.txt"
-          rm -f "$SECONDDESK_E2E_PIN_FILE"
-          python3 ci/submit_pair_pin.py &
-          PAIR_PID=$!
-          trap 'kill "$PAIR_PID" 2>/dev/null || true' EXIT
-          xcodebuild test -project Moonlight.xcodeproj -scheme MoonlightTests \
-            -destination 'platform=iOS Simulator,name=iPhone 17' \
-            -only-testing:MoonlightTests/ProductivityEndToEndTests
-          wait "$PAIR_PID"

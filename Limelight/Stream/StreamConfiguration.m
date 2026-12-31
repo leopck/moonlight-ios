@@ -12,4 +12,5 @@
 @synthesize host, httpsPort, appID, width, height, frameRate, bitRate, riKeyId, riKey, gamepadMask, appName, optimizeGameSettings, playAudioOnPC, swapABXYButtons, audioConfiguration, supportedVideoFormats, multiController, serverCert, serverId, rtspSessionUrl, serverCodecModeSupport;
 @synthesize displayName, activeDisplayName, hasDisplayAssignment, displayX, displayY, displayWidth, displayHeight, desktopX, desktopY, desktopWidth, desktopHeight;
 @synthesize resumeOnly, allowDisplayFallback, qualityPreset, userSelectedQuality, mobileQualityHint;
+@synthesize allowDisplayParameter, hostCandidates, hostCandidateIndex;
 @end

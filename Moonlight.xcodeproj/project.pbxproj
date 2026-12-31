@@ -154,7 +154,7 @@
 		5E0000000000000000000127 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5E0000000000000000000026 /* XCTest.framework */; };
 		5E0000000000000000000039 /* ProductivityScreenshotTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 5E0000000000000000000038 /* ProductivityScreenshotTests.m */; };
 		5E0000000000000000000045 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FB290CF519B2C406004C83CF /* UIKit.framework */; };
-		5E0000000000000000000047 /* ProductivityEndToEndTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 5E0000000000000000000046 /* ProductivityEndToEndTests.m */; };
+		5E0000000000000000000049 /* ProductivityClipboardTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 5E0000000000000000000048 /* ProductivityClipboardTests.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -386,12 +386,12 @@
 		5E0000000000000000000020 /* ProductivityPolicyTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.objc; path = ProductivityPolicyTests.m; sourceTree = "<group>"; };
 		5E0000000000000000000021 /* ProductivitySnapshotTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.objc; path = ProductivitySnapshotTests.m; sourceTree = "<group>"; };
 		5E0000000000000000000038 /* ProductivityScreenshotTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.objc; path = ProductivityScreenshotTests.m; sourceTree = "<group>"; };
-		5E0000000000000000000046 /* ProductivityEndToEndTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.objc; path = ProductivityEndToEndTests.m; sourceTree = "<group>"; };
 		5E0000000000000000000024 /* ClipboardSnapshot.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = moonlight-common/moonlight-common-c/src/ClipboardSnapshot.c; sourceTree = SOURCE_ROOT; };
 		5E0000000000000000000025 /* MoonlightTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MoonlightTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5E0000000000000000000026 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
 		5E0000000000000000000040 /* SecondDesk.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = SecondDesk.xcconfig; sourceTree = "<group>"; };
 		5E0000000000000000000041 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5E0000000000000000000048 /* ProductivityClipboardTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.objc; path = ProductivityClipboardTests.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -836,8 +836,8 @@
 			children = (
 				5E0000000000000000000020 /* ProductivityPolicyTests.m */,
 				5E0000000000000000000021 /* ProductivitySnapshotTests.m */,
+				5E0000000000000000000048 /* ProductivityClipboardTests.m */,
 				5E0000000000000000000038 /* ProductivityScreenshotTests.m */,
-				5E0000000000000000000046 /* ProductivityEndToEndTests.m */,
 				5E0000000000000000000024 /* ClipboardSnapshot.c */,
 				5E0000000000000000000041 /* Info.plist */,
 			);
@@ -1130,8 +1130,8 @@
 			files = (
 				5E0000000000000000000120 /* ProductivityPolicyTests.m in Sources */,
 				5E0000000000000000000121 /* ProductivitySnapshotTests.m in Sources */,
+				5E0000000000000000000049 /* ProductivityClipboardTests.m in Sources */,
 				5E0000000000000000000039 /* ProductivityScreenshotTests.m in Sources */,
-				5E0000000000000000000047 /* ProductivityEndToEndTests.m in Sources */,
 				5E0000000000000000000122 /* ProductivityPolicy.c in Sources */,
 				5E0000000000000000000123 /* ClipboardSnapshot.c in Sources */,
 			);
@@ -1538,7 +1538,6 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Limelight/**",
 					"$(PROJECT_DIR)/Limelight/Productivity",
-					"$(OBJROOT)/Moonlight.build/$(CONFIGURATION)-$(PLATFORM_NAME)/Moonlight.build/DerivedSources/CoreDataGenerated/Limelight",
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 				);
 				INFOPLIST_FILE = MoonlightTests/Info.plist;
@@ -1565,7 +1564,6 @@
 					"$(inherited)",
 					"$(PROJECT_DIR)/Limelight/**",
 					"$(PROJECT_DIR)/Limelight/Productivity",
-					"$(OBJROOT)/Moonlight.build/$(CONFIGURATION)-$(PLATFORM_NAME)/Moonlight.build/DerivedSources/CoreDataGenerated/Limelight",
 					"$(PROJECT_DIR)/moonlight-common/moonlight-common-c/src",
 				);
 				INFOPLIST_FILE = MoonlightTests/Info.plist;

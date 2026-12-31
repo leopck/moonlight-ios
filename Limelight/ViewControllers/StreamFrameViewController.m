@@ -76,14 +76,18 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     NSOperationQueue* _streamQueue;
     BOOL _manualDisconnect;
     BOOL _connectionHasStarted;
+    BOOL _everStartedSession;
+    BOOL _initialStreamStarted;
+    NSTimer *_initialStartTimer;
+    uint32_t _networkInterfaces;
+    NSInteger _lastHostIndex;
+    NSUInteger _hostAddressAttempt;
     BOOL _monitorSwitchInProgress;
     BOOL _monitorFallbackInProgress;
     BOOL _resumeAfterBackground;
     NSString* _previousDisplayName;
     NSString* _monitorFailureMessage;
     BOOL _networkWasAvailable;
-    BOOL _wasMetered;
-    BOOL _usedCellular;
     BOOL _hasNetworkPath;
     int _baseWidth;
     int _baseHeight;
@@ -214,11 +218,16 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     _tipLabel.textAlignment = NSTextAlignmentCenter;
     _tipLabel.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height * 0.9);
     
+#if !TARGET_OS_TV
+    [self startNetworkMonitoring];
+    [self scheduleInitialStreamStart];
+#else
     _streamMan = [[StreamManager alloc] initWithConfig:self.streamConfig
                                             renderView:_streamView
                                    connectionCallbacks:self];
     NSOperationQueue* opQueue = _streamQueue ?: [[NSOperationQueue alloc] init];
     [opQueue addOperation:_streamMan];
+#endif
     
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(applicationWillResignActive:)
@@ -311,7 +320,27 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     self.streamConfig.optimizeGameSettings = quality.optimizeGameSettings;
 }
 
+- (void)scheduleInitialStreamStart {
+    if (_initialStreamStarted || _initialStartTimer != nil) {
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    _initialStartTimer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:NO block:^(NSTimer *timer) {
+        [weakSelf startStreamManager];
+    }];
+}
+
 - (void)startStreamManager {
+    if (_manualDisconnect) {
+        return;
+    }
+    _initialStreamStarted = YES;
+    [_initialStartTimer invalidate];
+    _initialStartTimer = nil;
+    if (_everStartedSession) {
+        // Recovery must resume an existing app, never launch it again.
+        self.streamConfig.resumeOnly = YES;
+    }
     [_reconnectTimer invalidate];
     _reconnectTimer = nil;
     [_streamView releaseAllInput];
@@ -381,10 +410,19 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 }
 
 - (BOOL)scheduleReconnectAttempt {
-    if (_manualDisconnect || _monitorSwitchInProgress) {
+    if (_manualDisconnect || _monitorSwitchInProgress ||
+        !ProductivityShouldReconnectAfterFailure(_everStartedSession)) {
         return NO;
     }
     uint64_t now = (uint64_t)(CACurrentMediaTime() * 1000.0);
+    if (!_reconnectPolicy.active) {
+        _hostAddressAttempt = 0;
+    }
+    NSInteger count = (NSInteger)self.streamConfig.hostCandidates.count;
+    if (count > 0) {
+        self.streamConfig.hostCandidateIndex = (_lastHostIndex + (NSInteger)_hostAddressAttempt) % count;
+        _hostAddressAttempt++;
+    }
     ProductivityReconnectStart(&_reconnectPolicy, now);
     unsigned int delay = 0;
     if (!ProductivityReconnectNextDelay(&_reconnectPolicy, now, &delay)) {
@@ -423,10 +461,16 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     restore.allowedTouchTypes = @[@(UITouchTypeDirect)];
     [self.view addGestureRecognizer:restore];
 
+}
+
+- (void)startNetworkMonitoring {
+    if (_networkMonitor != nil) {
+        return;
+    }
     __weak typeof(self) weakSelf = self;
-    _networkMonitor = [[ProductivityNetworkMonitor alloc] initWithChangeHandler:^(BOOL available, BOOL metered, BOOL cellular) {
+    _networkMonitor = [[ProductivityNetworkMonitor alloc] initWithChangeHandler:^(BOOL available, BOOL metered, uint32_t interfaces) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            [weakSelf networkPathAvailable:available metered:metered cellular:cellular];
+            [weakSelf networkPathAvailable:available metered:metered interfaces:interfaces];
         });
     }];
     [_networkMonitor start];
@@ -463,23 +507,29 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     _sessionHandle.hidden = NO;
 }
 
-- (void)networkPathAvailable:(BOOL)available metered:(BOOL)metered cellular:(BOOL)cellular {
-    BOOL initialMobile = !_hasNetworkPath && metered && !self.streamConfig.userSelectedQuality;
-    BOOL changed = _hasNetworkPath && (_networkWasAvailable != available || _wasMetered != metered || _usedCellular != cellular);
+- (void)networkPathAvailable:(BOOL)available metered:(BOOL)metered interfaces:(uint32_t)interfaces {
+    BOOL interfaceChanged = _hasNetworkPath && _networkInterfaces != interfaces && available;
+    BOOL pathCameBack = _hasNetworkPath && !_networkWasAvailable && available;
     _networkWasAvailable = available;
-    _wasMetered = metered;
-    _usedCellular = cellular;
+    _networkInterfaces = available ? interfaces : 0;
     _hasNetworkPath = YES;
     self.streamConfig.mobileQualityHint = metered;
     if (!self.streamConfig.userSelectedQuality) {
         [self applySelectedQuality];
     }
     [self showQualityHint];
-    if (changed && _connectionHasStarted && !_manualDisconnect) {
-        [self beginNetworkReconnect];
-    }
-    else if (initialMobile && !_manualDisconnect) {
+    if (!_initialStreamStarted) {
+        // The first path update and the bounded timer share this start gate.
         [self startStreamManager];
+        return;
+    }
+    BOOL usesVpn = [Utils isActiveNetworkVPN];
+    if (ProductivityShouldReconnectForNetworkChange(_everStartedSession, usesVpn, interfaceChanged, pathCameBack) &&
+        !_manualDisconnect) {
+        [_reconnectTimer invalidate];
+        _reconnectTimer = nil;
+        ProductivityReconnectStop(&_reconnectPolicy);
+        [self beginNetworkReconnect];
     }
 }
 
@@ -523,7 +573,7 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     [defaults setInteger:quality forKey:@"ProductivityQualityPreset"];
     [self applySelectedQuality];
     [self showReconnectOverlay:@"Changing quality..."];
-    self.streamConfig.resumeOnly = YES;
+    self.streamConfig.resumeOnly = _everStartedSession;
     [self dismissSessionMenuThen:^{ [self startStreamManager]; }];
 }
 
@@ -552,7 +602,9 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 }
 
 - (void)menuRequestedPaste {
-    [_streamMan pasteFromUserAction];
+    if (_connectionHasStarted) {
+        [_streamMan pasteFromUserAction];
+    }
 }
 
 - (BOOL)handleMonitorFailure:(NSString *)message {
@@ -597,6 +649,20 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self monitorDefaultsKey]];
     _tipLabel.text = @"The saved monitor is gone. Using the default monitor.";
     _tipLabel.hidden = NO;
+}
+
+- (void)sessionEndedOnHost {
+    _manualDisconnect = YES;
+    ProductivityReconnectStop(&_reconnectPolicy);
+    [_reconnectTimer invalidate];
+    [UIApplication sharedApplication].idleTimerDisabled = NO;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Session ended"
+                                                                   message:@"The session on the PC has ended"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [self returnToMainFrame];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)pairingLost {
@@ -688,6 +754,7 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     if (parent == nil) {
 #if !TARGET_OS_TV
         _manualDisconnect = YES;
+        [_initialStartTimer invalidate];
         [_reconnectTimer invalidate];
         [_networkMonitor stop];
         [_streamView releaseAllInput];
@@ -820,8 +887,9 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 
 - (void)applicationDidBecomeActive:(NSNotification *)notification {
 #if !TARGET_OS_TV
-    if (_resumeAfterBackground && !_manualDisconnect) {
+    if (_resumeAfterBackground && !_manualDisconnect && _everStartedSession) {
         _resumeAfterBackground = NO;
+        ProductivityReconnectStop(&_reconnectPolicy);
         [self beginNetworkReconnect];
     }
 #endif
@@ -839,7 +907,7 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     Log(LOG_I, @"Pausing stream for backgrounding");
     [_streamView releaseAllInput];
     [_streamMan resetRendererAfterBackground];
-    _resumeAfterBackground = !_manualDisconnect;
+    _resumeAfterBackground = !_manualDisconnect && _everStartedSession;
     [_streamMan stopStream];
 #endif
 
@@ -869,10 +937,12 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 }
 #endif
 
-- (void) connectionStarted {
+- (void)connectionStarted {
     Log(LOG_I, @"Connection started");
 #if !TARGET_OS_TV
+    _everStartedSession = YES;
     _connectionHasStarted = YES;
+    _lastHostIndex = self.streamConfig.hostCandidateIndex;
     ProductivityReconnectStop(&_reconnectPolicy);
     [self hideReconnectOverlay];
     if (_monitorSwitchInProgress) {

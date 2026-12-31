@@ -65,6 +65,41 @@ size_t ProductivityReleaseAllModifiers(ProductivityModifierState *state,
 
 bool ProductivityDefaultDirectTouch(bool tablet);
 
+typedef enum {
+    PRODUCTIVITY_CLIP_PHONE = 0,
+    PRODUCTIVITY_CLIP_PC = 1,
+} ProductivityClipboardNewer;
+
+typedef enum {
+    PRODUCTIVITY_CLIP_LOCAL_CHANGED = 0,
+    PRODUCTIVITY_CLIP_FROM_HOST = 1,
+    PRODUCTIVITY_CLIP_SENT = 2,
+} ProductivityClipboardEvent;
+
+void ProductivityClipboardNoteEvent(ProductivityClipboardNewer *newer,
+                                    ProductivityClipboardEvent event);
+
+typedef enum {
+    PRODUCTIVITY_PASTE_NONE = 0,
+    PRODUCTIVITY_PASTE_TYPE_TEXT = 1,
+    PRODUCTIVITY_PASTE_SEND_AND_CTRL_V = 2,
+    PRODUCTIVITY_PASTE_CTRL_V_ONLY = 3,
+} ProductivityPasteAction;
+
+ProductivityPasteAction ProductivityChoosePasteAction(ProductivityClipboardNewer newer,
+                                                       bool hasStrings,
+                                                       bool hasImages,
+                                                       bool negotiated);
+
+// Connection failure retries are available only after a real connection.
+bool ProductivityShouldReconnectAfterFailure(bool connectionStarted);
+
+// A metered flag alone is intentionally absent from these inputs.
+bool ProductivityShouldReconnectForNetworkChange(bool connectionStarted,
+                                                 bool usesVpn,
+                                                 bool interfaceChanged,
+                                                 bool pathCameBack);
+
 typedef struct {
     double displayX;
     double displayY;

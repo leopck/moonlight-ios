@@ -50,6 +50,11 @@
     if (self.isCancelled) {
         return;
     }
+#if !TARGET_OS_TV
+    if (_config.hostCandidateIndex >= 0 && _config.hostCandidateIndex < (NSInteger)_config.hostCandidates.count) {
+        _config.host = _config.hostCandidates[_config.hostCandidateIndex];
+    }
+#endif
 
     [CryptoManager generateKeyPairUsingSSL];
     
@@ -117,6 +122,9 @@
         // Populate the config's version fields from serverinfo
         _config.appVersion = appversion;
         _config.gfeVersion = gfeVersion;
+#if !TARGET_OS_TV
+        _config.allowDisplayParameter = ![serverState containsString:@"MJOLNIR"];
+#endif
         
         // resumeApp and launchApp handle calling launchFailed
         NSString* sessionUrl;
@@ -256,6 +264,16 @@
     }];
 }
 
+#if !TARGET_OS_TV
+- (void)sessionEndedOnHost {
+    [self dispatchToCallbacks:^(id<ConnectionCallbacks> callbacks) {
+        if ([callbacks respondsToSelector:@selector(sessionEndedOnHost)]) {
+            [callbacks sessionEndedOnHost];
+        }
+    }];
+}
+#endif
+
 - (void) rumble:(unsigned short)controllerNumber lowFreqMotor:(unsigned short)lowFreqMotor highFreqMotor:(unsigned short)highFreqMotor {
     [self dispatchToCallbacks:^(id<ConnectionCallbacks> callbacks) {
         [callbacks rumble:controllerNumber lowFreqMotor:lowFreqMotor highFreqMotor:highFreqMotor];
@@ -339,6 +357,12 @@
             return FALSE;
         }
         if (successValue == NULL || [successValue isEqualToString:@"0"]) {
+#if !TARGET_OS_TV
+            if ([verb isEqualToString:@"resume"] && [successValue isEqualToString:@"0"]) {
+                [self sessionEndedOnHost];
+                return FALSE;
+            }
+#endif
             [self launchFailed:[NSString stringWithFormat:@"Failed to %@ app", verb]];
             return FALSE;
         }

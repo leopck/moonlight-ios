@@ -45,6 +45,9 @@
 @property int desktopY;
 @property int desktopWidth;
 @property int desktopHeight;
+@property BOOL allowDisplayParameter;
+@property NSArray<NSString *> *hostCandidates;
+@property NSInteger hostCandidateIndex;
 @property BOOL resumeOnly;
 @property BOOL allowDisplayFallback;
 @property int qualityPreset;

@@ -554,9 +554,11 @@
         ]];
     }
 #if !TARGET_OS_TV
+    if (config.allowDisplayParameter) {
     // An empty selector pins stock behavior to the default display. Hosts which
     // do not understand display ignore it and retain upstream behavior.
     [queryItems addObject:[NSURLQueryItem queryItemWithName:@"display" value:config.displayName ?: @""]];
+    }
 #endif
     [queryItems addObjectsFromArray:@[
         [NSURLQueryItem queryItemWithName:@"localAudioPlayMode" value:(config.playAudioOnPC ? @"1" : @"0")],

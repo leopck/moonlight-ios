@@ -57,6 +57,40 @@ static NSData *readClipboardDescriptor(int fd) {
 
 @implementation ProductivityClipboard {
     volatile bool _shutdown;
+    ProductivityClipboardNewer _newer;
+    NSInteger _pasteboardChangeCount;
+}
+
+
+- (instancetype)init {
+    self = [super init];
+    _newer = PRODUCTIVITY_CLIP_PHONE;
+    _pasteboardChangeCount = NSNotFound;
+    return self;
+}
+
+- (void)noteHostClipboardTransfer {
+    @synchronized (self) {
+        ProductivityClipboardNoteEvent(&_newer, PRODUCTIVITY_CLIP_FROM_HOST);
+    }
+}
+
+- (ProductivityClipboardNewer)newerSide {
+    @synchronized (self) {
+        return _newer;
+    }
+}
+
+- (void)refreshLocalChangeCount {
+    NSAssert([NSThread isMainThread], @"Reading pasteboard generation needs the main thread");
+    NSInteger changeCount = UIPasteboard.generalPasteboard.changeCount;
+    if (_pasteboardChangeCount != NSNotFound && changeCount != _pasteboardChangeCount) {
+        @synchronized (self) {
+            ProductivityClipboardNoteEvent(&_newer, PRODUCTIVITY_CLIP_LOCAL_CHANGED);
+        }
+    }
+    // Reads of the generation do not expose clipboard content.
+    _pasteboardChangeCount = changeCount;
 }
 
 - (void)receiveDescriptor:(int)fd {
@@ -67,6 +101,7 @@ static NSData *readClipboardDescriptor(int fd) {
 }
 
 - (void)receiveSnapshotData:(NSData *)input {
+    [self noteHostClipboardTransfer];
     if (_shutdown) {
         return;
     }
@@ -105,6 +140,7 @@ static NSData *readClipboardDescriptor(int fd) {
 
     // Prefer PNG, then JPEG/JFIF, and finally DIB converted to a BMP file.
     const uint32_t preference[] = {LI_CLIP_PNG, LI_CLIP_JPEG, LI_CLIP_JFIF, LI_CLIP_DIB};
+    // DIB is last. Failed image conversion never removes text already applied.
     for (size_t p = 0; p < sizeof(preference) / sizeof(preference[0]); p++) {
         for (int i = 0; i < count; i++) {
             if (items[i].kind != preference[p]) {
@@ -126,9 +162,11 @@ static NSData *readClipboardDescriptor(int fd) {
             if (image != nil) {
                 pasteboard.image = image;
             }
+            _pasteboardChangeCount = pasteboard.changeCount;
             return;
         }
     }
+    _pasteboardChangeCount = pasteboard.changeCount;
 }
 
 - (NSData *)encodedText:(NSString *)string {
@@ -148,16 +186,51 @@ static NSData *readClipboardDescriptor(int fd) {
 }
 
 - (void)pasteFromUserAction {
-    NSAssert([NSThread isMainThread], @"Pasteboard reads require the main thread and a user action");
+    NSAssert([NSThread isMainThread], @"Clipboard decisions need the main thread");
+    [self refreshLocalChangeCount];
+    ProductivityClipboardNewer newer = [self newerSide];
     BOOL negotiated = LiIsClipboardNegotiated();
-    UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
-    NSString *text = pasteboard.string;
 
-    if (!negotiated) {
+    // Never ask for content merely to decide that the PC is newer.
+    if (newer != PRODUCTIVITY_CLIP_PHONE) {
+        if (negotiated) {
+            [self sendPasteShortcut];
+        }
+        return;
+    }
+
+    UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
+    BOOL hasStrings = NO;
+    BOOL hasImages = NO;
+    if (@available(iOS 14.0, *)) {
+        // These metadata queries do not expose clipboard content.
+        hasStrings = pasteboard.hasStrings;
+        hasImages = pasteboard.hasImages;
+    }
+    else {
+        hasStrings = YES;
+        hasImages = YES;
+    }
+    ProductivityPasteAction action = ProductivityChoosePasteAction(newer, hasStrings, hasImages, negotiated);
+    if (action == PRODUCTIVITY_PASTE_NONE) {
+        return;
+    }
+    if (action == PRODUCTIVITY_PASTE_CTRL_V_ONLY) {
+        [self sendPasteShortcut];
+        return;
+    }
+
+    NSString *text = pasteboard.string;
+    if (action == PRODUCTIVITY_PASTE_TYPE_TEXT) {
         if (text.length > 0) {
             NSData *utf8 = [text dataUsingEncoding:NSUTF8StringEncoding];
-            LiSendUtf8TextEvent(utf8.bytes, (unsigned int)MIN(utf8.length, UINT32_MAX));
+            if (LiSendUtf8TextEvent(utf8.bytes, (unsigned int)MIN(utf8.length, UINT32_MAX)) == 0) {
+                @synchronized (self) {
+                    ProductivityClipboardNoteEvent(&_newer, PRODUCTIVITY_CLIP_SENT);
+                }
+            }
         }
+        // Typing already entered the text. Do not paste it a second time.
         return;
     }
 
@@ -182,16 +255,28 @@ static NSData *readClipboardDescriptor(int fd) {
     NSMutableData *snapshot = [NSMutableData dataWithLength:snapshotSize];
     if (LiClipboardBuildSnapshot(items, count, snapshot.mutableBytes, snapshot.length) == snapshotSize &&
         LiSendClipboardBuffer(LI_CLIPBOARD_FORMAT_SNAPSHOT, snapshot.bytes, snapshot.length) == 0) {
-        // Clipboard has no apply acknowledgement. A fixed 150 ms delay lets the
-        // host process the snapshot before the normal Ctrl+V shortcut arrives.
+        @synchronized (self) {
+            ProductivityClipboardNoteEvent(&_newer, PRODUCTIVITY_CLIP_SENT);
+        }
+        // There is no apply acknowledgement. A fixed 150 ms delay lets the host
+        // process the snapshot before the normal Ctrl+V shortcut arrives.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(150 * NSEC_PER_MSEC)),
                        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            LiSendKeyboardEvent(0xA2, KEY_ACTION_DOWN, MODIFIER_CTRL);
-            LiSendKeyboardEvent('V', KEY_ACTION_DOWN, MODIFIER_CTRL);
-            LiSendKeyboardEvent('V', KEY_ACTION_UP, MODIFIER_CTRL);
-            LiSendKeyboardEvent(0xA2, KEY_ACTION_UP, MODIFIER_CTRL);
+            if (!self->_shutdown) {
+                LiSendKeyboardEvent(0xA2, KEY_ACTION_DOWN, MODIFIER_CTRL);
+                LiSendKeyboardEvent('V', KEY_ACTION_DOWN, MODIFIER_CTRL);
+                LiSendKeyboardEvent('V', KEY_ACTION_UP, MODIFIER_CTRL);
+                LiSendKeyboardEvent(0xA2, KEY_ACTION_UP, MODIFIER_CTRL);
+            }
         });
     }
+}
+
+- (void)sendPasteShortcut {
+    LiSendKeyboardEvent(0xA2, KEY_ACTION_DOWN, MODIFIER_CTRL);
+    LiSendKeyboardEvent('V', KEY_ACTION_DOWN, MODIFIER_CTRL);
+    LiSendKeyboardEvent('V', KEY_ACTION_UP, MODIFIER_CTRL);
+    LiSendKeyboardEvent(0xA2, KEY_ACTION_UP, MODIFIER_CTRL);
 }
 
 - (void)shutdown {

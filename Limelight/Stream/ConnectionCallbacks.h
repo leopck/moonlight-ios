@@ -27,5 +27,6 @@
 - (void) displayAssignmentUpdated;
 - (void) displayFellBackToDefault;
 - (void) pairingLost;
+- (void) sessionEndedOnHost;
 
 @end

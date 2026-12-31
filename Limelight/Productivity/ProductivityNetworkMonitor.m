@@ -8,7 +8,7 @@
     BOOL _started;
     BOOL _available;
     BOOL _metered;
-    BOOL _usesCellular;
+    uint32_t _interfaceTypes;
 }
 
 - (instancetype)initWithChangeHandler:(ProductivityNetworkChange)handler {
@@ -30,7 +30,12 @@
     nw_path_monitor_set_update_handler(_monitor, ^(nw_path_t path) {
         BOOL available = nw_path_get_status(path) == nw_path_status_satisfied;
         BOOL metered = nw_path_is_expensive(path);
-        BOOL cellular = nw_path_uses_interface_type(path, nw_interface_type_cellular);
+        uint32_t interfaces = 0;
+        if (nw_path_uses_interface_type(path, nw_interface_type_wifi)) interfaces |= 1u << 0;
+        if (nw_path_uses_interface_type(path, nw_interface_type_cellular)) interfaces |= 1u << 1;
+        if (nw_path_uses_interface_type(path, nw_interface_type_wired)) interfaces |= 1u << 2;
+        if (nw_path_uses_interface_type(path, nw_interface_type_loopback)) interfaces |= 1u << 3;
+        if (nw_path_uses_interface_type(path, nw_interface_type_other)) interfaces |= 1u << 4;
         ProductivityNetworkMonitor *strongSelf = weakSelf;
         if (strongSelf == nil) {
             return;
@@ -38,10 +43,10 @@
         @synchronized (strongSelf) {
             strongSelf->_available = available;
             strongSelf->_metered = metered;
-            strongSelf->_usesCellular = cellular;
+            strongSelf->_interfaceTypes = interfaces;
         }
         if (strongSelf->_handler != nil) {
-            strongSelf->_handler(available, metered, cellular);
+            strongSelf->_handler(available, metered, interfaces);
         }
     });
     // NWPathMonitor callbacks stay on their own serial queue. UI clients must
@@ -74,9 +79,9 @@
     }
 }
 
-- (BOOL)usesCellular {
+- (uint32_t)interfaceTypes {
     @synchronized (self) {
-        return _usesCellular;
+        return _interfaceTypes;
     }
 }
 

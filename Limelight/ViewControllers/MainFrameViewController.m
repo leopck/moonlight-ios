@@ -64,6 +64,12 @@
 }
 static NSMutableSet* hostList;
 
+static void appendHostCandidate(NSMutableArray<NSString *> *candidates, NSString *address) {
+    if (address.length > 0 && ![candidates containsObject:address]) {
+        [candidates addObject:address];
+    }
+}
+
 - (void)startPairing:(NSString *)PIN {
     _pairAlert = [UIAlertController alertControllerWithTitle:@"Pairing"
                                                      message:[NSString stringWithFormat:@"Enter the following PIN on the host machine: %@\n\nIf your host PC is running Sunshine, navigate to the Sunshine web UI to enter the PIN.", PIN]
@@ -733,6 +739,14 @@ static NSMutableSet* hostList;
     _streamConfig.appName = app.name;
     _streamConfig.serverCert = app.host.serverCert;
     _streamConfig.serverId = app.host.serverId;
+    NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+    appendHostCandidate(candidates, app.host.activeAddress);
+    appendHostCandidate(candidates, app.host.address);
+    appendHostCandidate(candidates, app.host.localAddress);
+    appendHostCandidate(candidates, app.host.externalAddress);
+    appendHostCandidate(candidates, app.host.ipv6Address);
+    _streamConfig.hostCandidates = candidates;
+    _streamConfig.hostCandidateIndex = 0;
     
     DataManager* dataMan = [[DataManager alloc] init];
     TemporarySettings* streamSettings = [dataMan getSettings];

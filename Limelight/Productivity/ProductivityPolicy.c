@@ -172,6 +172,47 @@ size_t ProductivityReleaseAllModifiers(ProductivityModifierState *state,
     return count;
 }
 
+
+void ProductivityClipboardNoteEvent(ProductivityClipboardNewer *newer,
+                                    ProductivityClipboardEvent event) {
+    if (newer == NULL) {
+        return;
+    }
+    switch (event) {
+        case PRODUCTIVITY_CLIP_LOCAL_CHANGED:
+        case PRODUCTIVITY_CLIP_SENT:
+            *newer = PRODUCTIVITY_CLIP_PHONE;
+            break;
+        case PRODUCTIVITY_CLIP_FROM_HOST:
+            *newer = PRODUCTIVITY_CLIP_PC;
+            break;
+    }
+}
+
+ProductivityPasteAction ProductivityChoosePasteAction(ProductivityClipboardNewer newer,
+                                                       bool hasStrings,
+                                                       bool hasImages,
+                                                       bool negotiated) {
+    if (!negotiated) {
+        return newer == PRODUCTIVITY_CLIP_PHONE && hasStrings ? PRODUCTIVITY_PASTE_TYPE_TEXT : PRODUCTIVITY_PASTE_NONE;
+    }
+    if (newer == PRODUCTIVITY_CLIP_PHONE && (hasStrings || hasImages)) {
+        return PRODUCTIVITY_PASTE_SEND_AND_CTRL_V;
+    }
+    return PRODUCTIVITY_PASTE_CTRL_V_ONLY;
+}
+
+bool ProductivityShouldReconnectAfterFailure(bool connectionStarted) {
+    return connectionStarted;
+}
+
+bool ProductivityShouldReconnectForNetworkChange(bool connectionStarted,
+                                                 bool usesVpn,
+                                                 bool interfaceChanged,
+                                                 bool pathCameBack) {
+    return connectionStarted && !usesVpn && (interfaceChanged || pathCameBack);
+}
+
 bool ProductivityDefaultDirectTouch(bool tablet) {
     return tablet;
 }

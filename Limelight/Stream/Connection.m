@@ -353,8 +353,13 @@ static ProductivityClipboard* getActiveClipboard(void)
 void ClClipboardReceived(uint32_t formatId, uint64_t totalBytes, int fd)
 {
     ProductivityClipboard* clipboard = getActiveClipboard();
-    if (formatId != LI_CLIPBOARD_FORMAT_SNAPSHOT || clipboard == nil) {
+    if (clipboard == nil) {
         // The callback owns the descriptor even when the stream is shutting down.
+        close(fd);
+        return;
+    }
+    [clipboard noteHostClipboardTransfer];
+    if (formatId != LI_CLIPBOARD_FORMAT_SNAPSHOT) {
         close(fd);
         return;
     }
@@ -363,9 +368,11 @@ void ClClipboardReceived(uint32_t formatId, uint64_t totalBytes, int fd)
 
 void ClClipboardBufferReceived(uint32_t formatId, const void* data, size_t length)
 {
+    ProductivityClipboard* clipboard = getActiveClipboard();
+    [clipboard noteHostClipboardTransfer];
     if (formatId == LI_CLIPBOARD_FORMAT_SNAPSHOT) {
         NSData* snapshot = [NSData dataWithBytes:data length:length];
-        [getActiveClipboard() receiveSnapshotData:snapshot];
+        [clipboard receiveSnapshotData:snapshot];
     }
 }
 #endif
