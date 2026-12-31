@@ -447,10 +447,16 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 - (void)setupSessionChrome {
     UIButtonConfiguration *configuration = [UIButtonConfiguration grayButtonConfiguration];
     configuration.image = [UIImage systemImageNamed:@"ellipsis"];
+    // Visible on a dark and on a light desktop.
+    configuration.baseForegroundColor = [UIColor whiteColor];
+    configuration.background.backgroundColor = [UIColor colorWithWhite:0.15 alpha:0.65];
+    configuration.background.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.5];
     _sessionHandle = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
     _sessionHandle.accessibilityIdentifier = @"productivity.session.handle";
     _sessionHandle.accessibilityLabel = @"Session menu";
-    _sessionHandle.frame = CGRectMake(0, 0, 82, 36);
+    _sessionHandle.bounds = CGRectMake(0, 0, 82, 36);
+    // layoutSessionHandle puts it at the right edge the first time.
+    _sessionHandle.center = CGPointZero;
     [_sessionHandle addTarget:self action:@selector(showSessionMenu) forControlEvents:UIControlEventTouchUpInside];
     UIPanGestureRecognizer *move = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(moveSessionHandle:)];
     [_sessionHandle addGestureRecognizer:move];

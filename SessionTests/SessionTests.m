@@ -36,6 +36,15 @@
     return element;
 }
 
+// A message that fades out still covers the handle for a moment.
+- (void)openSessionMenu {
+    XCUIElement *handle = _app.buttons[@"productivity.session.handle"];
+    for (int i = 0; i < 30 && !handle.hittable; i++) {
+        [NSThread sleepForTimeInterval:1];
+    }
+    [handle tap];
+}
+
 - (void)savePicture:(NSString *)name {
     [self save:[name stringByAppendingString:@"-1"]];
     [NSThread sleepForTimeInterval:1];
@@ -98,7 +107,7 @@
     }
     [self savePicture:@"stream"];
 
-    [handle tap];
+    [self openSessionMenu];
     XCUIElement *keyboard = [self waitFor:_app.buttons[@"productivity.Keyboard"] seconds:20];
     [self save:@"05-session-menu"];
     [keyboard tap];
@@ -112,7 +121,7 @@
     [_app.buttons[@"Done"] tap];
 
     // run.sh has put "zebra" on the clipboard of the device.
-    [handle tap];
+    [self openSessionMenu];
     [[self waitFor:_app.buttons[@"productivity.Paste"] seconds:20] tap];
     XCUIApplication *system = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"];
     if ([system.buttons[@"Allow Paste"] waitForExistenceWithTimeout:20]) {
@@ -122,7 +131,7 @@
     [NSThread sleepForTimeInterval:8];
     [self save:@"09-pasted"];
 
-    [handle tap];
+    [self openSessionMenu];
     [[self waitFor:_app.buttons[@"productivity.Disconnect"] seconds:20] tap];
     [self waitFor:_app.buttons[@"Desktop"] seconds:60];
     [self save:@"10-disconnected"];
