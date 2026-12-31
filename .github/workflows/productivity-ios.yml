@@ -36,7 +36,8 @@ jobs:
           echo "ipad=$(python3 ci/select_simulator.py iPad)" >> "$GITHUB_OUTPUT"
       - name: Test on iPhone and render screens
         env:
-          SECONDDESK_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots/iphone
+          # xcodebuild hands variables with this prefix to the tests.
+          TEST_RUNNER_SECONDDESK_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots/iphone
         run: |
           set -o pipefail
           xcodebuild test -project Moonlight.xcodeproj -scheme MoonlightTests \
@@ -44,7 +45,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
       - name: Test on iPad and render screens
         env:
-          SECONDDESK_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots/ipad
+          # xcodebuild hands variables with this prefix to the tests.
+          TEST_RUNNER_SECONDDESK_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots/ipad
         run: |
           set -o pipefail
           xcodebuild test -project Moonlight.xcodeproj -scheme MoonlightTests \
