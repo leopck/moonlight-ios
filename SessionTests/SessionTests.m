@@ -93,8 +93,15 @@
 
     // On this small machine the first picture sometimes takes longer than the app waits.
     XCUIElement *handle = _app.buttons[@"productivity.session.handle"];
-    for (int i = 0; i < 4; i++) {
-        XCUIElement *desktop = [self waitFor:_app.buttons[@"Desktop"] seconds:90];
+    for (int i = 0; i < 6; i++) {
+        // After a failed try, the app may be back at the list of computers.
+        XCUIElement *desktop = _app.buttons[@"Desktop"];
+        for (int j = 0; j < 6 && ![desktop waitForExistenceWithTimeout:20]; j++) {
+            if (_app.buttons[@"fixture"].hittable && !_app.alerts.firstMatch.exists) {
+                [_app.buttons[@"fixture"] tap];
+            }
+        }
+        [self waitFor:desktop seconds:5];
         [self save:@"04-apps"];
         [desktop tap];
         [self waitFor:handle seconds:60];

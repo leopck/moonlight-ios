@@ -1510,7 +1510,6 @@
 					"$(PROJECT_DIR)/libs/libexpat/lib/iOS-Sim",
 					"$(PROJECT_DIR)/libs/openssl/lib/iOS-Sim",
 				);
-				MARKETING_VERSION = 9.0.2;
 				PROVISIONING_PROFILE = "";
 				SKIP_INSTALL = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "Limelight/Input/Moonlight-Bridging-Header.h";
@@ -1565,7 +1564,6 @@
 					"$(PROJECT_DIR)/libs/libexpat/lib/iOS-Sim",
 					"$(PROJECT_DIR)/libs/openssl/lib/iOS-Sim",
 				);
-				MARKETING_VERSION = 9.0.2;
 				PROVISIONING_PROFILE = "";
 				SKIP_INSTALL = NO;
 				SWIFT_COMPILATION_MODE = wholemodule;
