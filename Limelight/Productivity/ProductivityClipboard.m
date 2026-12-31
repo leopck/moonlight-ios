@@ -124,47 +124,53 @@ static NSData *readClipboardDescriptor(int fd) {
         return;
     }
 
-    UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
+    // Setting the pasteboard replaces everything on it, so collect the forms of this
+    // one item first. Excel for example copies cells as text and as a picture.
+    NSMutableDictionary<NSString *, id> *forms = [NSMutableDictionary dictionary];
     for (int i = 0; i < count; i++) {
         if (items[i].kind == LI_CLIP_TEXT) {
             size_t units = LiClipboardDecodeText(items[i].data, items[i].size, NULL, 0);
-            if (units > NSIntegerMax / sizeof(unichar)) {
-                continue;
-            }
             NSMutableData *textData = [NSMutableData dataWithLength:units * sizeof(unichar)];
             LiClipboardDecodeText(items[i].data, items[i].size, textData.mutableBytes, units);
-            pasteboard.string = [[NSString alloc] initWithCharacters:textData.bytes length:units];
+            forms[@"public.utf8-plain-text"] = [[NSString alloc] initWithCharacters:textData.bytes length:units];
             break;
         }
     }
 
-    // Prefer PNG, then JPEG/JFIF, and finally DIB converted to a BMP file.
+    // Prefer PNG, then JPEG/JFIF, and finally DIB converted from a BMP file.
     const uint32_t preference[] = {LI_CLIP_PNG, LI_CLIP_JPEG, LI_CLIP_JFIF, LI_CLIP_DIB};
-    // DIB is last. Failed image conversion never removes text already applied.
-    for (size_t p = 0; p < sizeof(preference) / sizeof(preference[0]); p++) {
-        for (int i = 0; i < count; i++) {
+    BOOL haveImage = NO;
+    for (size_t p = 0; p < sizeof(preference) / sizeof(preference[0]) && !haveImage; p++) {
+        for (int i = 0; i < count && !haveImage; i++) {
             if (items[i].kind != preference[p]) {
                 continue;
             }
-            NSData *imageData = nil;
+            NSMutableData *imageData = [NSMutableData data];
             if (items[i].kind == LI_CLIP_DIB) {
                 uint8_t header[LI_CLIP_BMP_HEADER_BYTES];
-                if (LiClipboardBmpHeader(items[i].data, items[i].size, header) == 0) {
-                    NSMutableData *bmp = [NSMutableData dataWithBytes:header length:sizeof(header)];
-                    [bmp appendBytes:items[i].data length:items[i].size];
-                    imageData = bmp;
+                if (LiClipboardBmpHeader(items[i].data, items[i].size, header) != 0) {
+                    continue;
                 }
+                [imageData appendBytes:header length:sizeof(header)];
+            }
+            [imageData appendBytes:items[i].data length:items[i].size];
+            UIImage *image = [UIImage imageWithData:imageData];
+            if (image == nil) {
+                continue;
+            }
+            if (items[i].kind == LI_CLIP_DIB) {
+                forms[@"public.png"] = UIImagePNGRepresentation(image);
             }
             else {
-                imageData = [NSData dataWithBytesNoCopy:(void *)items[i].data length:items[i].size freeWhenDone:NO];
+                forms[items[i].kind == LI_CLIP_PNG ? @"public.png" : @"public.jpeg"] = imageData;
             }
-            UIImage *image = imageData != nil ? [UIImage imageWithData:imageData] : nil;
-            if (image != nil) {
-                pasteboard.image = image;
-            }
-            _pasteboardChangeCount = pasteboard.changeCount;
-            return;
+            haveImage = YES;
         }
+    }
+
+    UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
+    if (forms.count != 0) {
+        pasteboard.items = @[forms];
     }
     _pasteboardChangeCount = pasteboard.changeCount;
 }
