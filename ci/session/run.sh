@@ -43,6 +43,7 @@ allow() {
 }
 
 # This machine is small. Everything heavy goes first and alone.
+sudo mdutil -a -i off >/dev/null 2>&1 || true
 UDID=$(python3 "$HERE/../select_simulator.py" "$DEVICE" --id)
 TEST=(-project Moonlight.xcodeproj -scheme SessionTests -parallel-testing-enabled NO
   -destination "platform=iOS Simulator,id=$UDID"
@@ -57,11 +58,12 @@ xcrun simctl boot "$UDID" || true
 xcrun simctl bootstatus "$UDID" -b >"$OUT/boot.log" 2>&1
 echo "ok: $DEVICE started after $SECONDS s"
 # A new device is busy with its first setup for some minutes.
-for _ in $(seq 40); do
-  [[ $(sysctl -n vm.loadavg | awk '{print ($2 < 4)}') == 1 ]] && break
+for _ in $(seq 90); do
+  [[ $(sysctl -n vm.loadavg | awk '{print ($2 < 8)}') == 1 ]] && break
   sleep 10
 done
 echo "ok: load $(sysctl -n vm.loadavg) after $SECONDS s"
+ps -Aro %cpu,comm | head -12
 xcrun simctl spawn "$UDID" log stream --style compact --level info \
   --predicate 'process == "SecondDesk" AND NOT subsystem BEGINSWITH "com.apple"' >"$OUT/app.log" 2>&1 &
 PIDS+=($!)
@@ -127,6 +129,8 @@ PIDS+=($!)
 ) &
 PIDS+=($!)
 
+export TEST_RUNNER_SESSION_FOLDER="$OUT"
+export TEST_RUNNER_SESSION_HOST="$ADDRESS"
 # A simulator that hangs must not use up the whole job.
 (sleep 1500; echo "FAILED: the session took too long"; pkill xcodebuild) &
 PIDS+=($!)

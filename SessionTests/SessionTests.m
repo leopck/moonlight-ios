@@ -13,6 +13,7 @@
 - (void)setUp {
     self.continueAfterFailure = NO;
     _folder = NSProcessInfo.processInfo.environment[@"SESSION_FOLDER"];
+    XCTAssertNotNil(_folder);
     _app = [[XCUIApplication alloc] init];
 }
 
@@ -45,10 +46,12 @@
     NSString *address = NSProcessInfo.processInfo.environment[@"SESSION_HOST"];
     [_app launch];
 
-    XCUIElement *add = [self waitFor:_app.buttons[@"Add computer"] seconds:30];
+    XCUIElement *add = [self waitFor:_app.buttons[@"Add computer"] seconds:120];
     [self save:@"01-computers"];
     [add tap];
-    XCUIElement *field = [self waitFor:_app.alerts.textFields.firstMatch seconds:10];
+    XCUIElement *field = [self waitFor:_app.alerts.textFields.firstMatch seconds:60];
+    [field tap];
+    [self waitFor:_app.keyboards.firstMatch seconds:60];
     [field typeText:address];
     [self save:@"02-add"];
     [_app.alerts.buttons[@"OK"] tap];
