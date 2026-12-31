@@ -89,8 +89,7 @@
         [self save:@"04-apps"];
         [desktop tap];
         [self waitFor:handle seconds:60];
-        [NSThread sleepForTimeInterval:15];
-        if (!_app.alerts.firstMatch.exists) {
+        if (![_app.alerts.firstMatch waitForExistenceWithTimeout:40]) {
             break;
         }
         [self save:[NSString stringWithFormat:@"04-no-picture-%d", i]];

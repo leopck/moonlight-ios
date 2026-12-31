@@ -64,7 +64,7 @@ echo "ok: $DEVICE started after $SECONDS s"
 # No introduction to swipe typing, which covers the keyboard once.
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
 # Wallpapers and photo analysis take most of this small machine. Freeze them.
-(while sleep 5; do pkill -STOP 'WeatherPoster|GradientPoster|mediaanalysisd|photoanalysisd|BackgroundShortcutRunner|SafariLinkExtension|siriknowledged|IntelligencePlatform|healthappd'; done) &
+(while sleep 5; do pkill -STOP 'WeatherPoster|GradientPoster|mediaanalysisd|photoanalysisd|BackgroundShortcutRunner|SafariLinkExtension|siriknowledged|IntelligencePlatform|healthappd|apsd'; done) &
 PIDS+=($!)
 sleep 120
 ps -Aro %cpu,comm | awk 'NR <= 12 { n = split($0, part, "/"); print $1, part[n] }'
@@ -116,7 +116,12 @@ echo "::endgroup::"
 # What a person does on the PC: type the PIN.
 (
   until [[ -s "$OUT/pin" ]]; do sleep 1; done
-  id=$(api "$API/pin" | jq -r '.pairings[0].id')
+  # The app shows the PIN a moment before its request reaches the host.
+  id=
+  until [[ -n $id ]]; do
+    sleep 1
+    id=$(api "$API/pin" | jq -r '.pairings[0].id // empty') || true
+  done
   api -H 'Content-Type: application/json' -d "{\"pin\":\"$(cat "$OUT/pin")\",\"name\":\"e2e\",\"pairing_id\":\"$id\"}" "$API/pin" \
     >"$OUT/pin-answer.json" 2>&1
 ) &
