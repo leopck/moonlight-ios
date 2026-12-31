@@ -3,7 +3,7 @@
 # the Mac's display, and the app in an iPhone or iPad simulator.
 set -euo pipefail
 
-DEVICE=${1:?simulator name required}
+DEVICE=${1:?iPhone or iPad required}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 OUT=${RUNNER_TEMP:-/tmp}/session
 HOST_LOG="$OUT/sunshine.log"
@@ -105,7 +105,7 @@ PIDS+=($!)
 
 # Start the device before the test, because a first start takes minutes here.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-UDID=$(xcrun simctl list -j devices available | jq -r --arg name "$DEVICE" '[.devices[][] | select(.name == $name)] | last | .udid')
+UDID=$(python3 "$HERE/../select_simulator.py" "$DEVICE" --id)
 xcrun simctl boot "$UDID" || true
 xcrun simctl bootstatus "$UDID" -b >"$OUT/boot.log" 2>&1
 echo "ok: $DEVICE started after $SECONDS s"

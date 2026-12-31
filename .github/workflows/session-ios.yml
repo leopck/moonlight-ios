@@ -30,7 +30,7 @@ jobs:
       - name: Download private dependencies
         run: python3 setup-deps.py
       - name: Pair, stream, type, lose the host and come back
-        run: ci/session/run.sh "$(python3 ci/select_simulator.py "${{ matrix.device }}")"
+        run: ci/session/run.sh "${{ matrix.device }}"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
