@@ -1,0 +1,38 @@
+name: iPhone and iPad session
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [rebase/rc7]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: session-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  session:
+    name: Real session on ${{ matrix.device }}
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    steps:
+      # Some Mac machines hang here. Fail soon, so that another one can try.
+      - uses: actions/checkout@v7
+        timeout-minutes: 5
+        with:
+          submodules: recursive
+      - name: Download private dependencies
+        run: python3 setup-deps.py
+      - name: Pair, stream, type, lose the host and come back
+        run: ci/session/run.sh "$(python3 ci/select_simulator.py "${{ matrix.device }}")"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: session-${{ matrix.device }}
+          path: ${{ runner.temp }}/session/

@@ -27,6 +27,7 @@ static UIImage* noImage;
     _app = app;
     _callback = callback;
     _artCache = cache;
+    self.accessibilityLabel = app.name;
     
     // Cache the NoAppImage ourselves to avoid
     // having to load it each time

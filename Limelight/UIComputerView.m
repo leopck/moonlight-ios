@@ -101,7 +101,8 @@ static const int LABEL_DY = 20;
     
     [self addTarget:self action:@selector(addClicked) forControlEvents:UIControlEventPrimaryActionTriggered];
     
-    [_hostLabel setText:@"Add Host Manually"];
+    [_hostLabel setText:@"Add computer"];
+    self.accessibilityLabel = _hostLabel.text;
     [_hostLabel sizeToFit];
     
     [_hostOverlay setImage:[UIImage imageNamed:@"AddOverlayIcon"]];
@@ -172,6 +173,7 @@ static const int LABEL_DY = 20;
 
 - (void) updateContentsForHost:(TemporaryHost*)host {
     _hostLabel.text = _host.name;
+    self.accessibilityLabel = _host.name;
     [_hostLabel sizeToFit];
     
     if (host.state == StateOnline) {

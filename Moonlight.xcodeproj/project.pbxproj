@@ -155,6 +155,7 @@
 		5E0000000000000000000039 /* ProductivityScreenshotTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 5E0000000000000000000038 /* ProductivityScreenshotTests.m */; };
 		5E0000000000000000000045 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FB290CF519B2C406004C83CF /* UIKit.framework */; };
 		5E0000000000000000000049 /* ProductivityClipboardTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 5E0000000000000000000048 /* ProductivityClipboardTests.m */; };
+		5E0000000000000000000201 /* SessionTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 5E0000000000000000000202 /* SessionTests.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -392,6 +393,8 @@
 		5E0000000000000000000040 /* SecondDesk.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = SecondDesk.xcconfig; sourceTree = "<group>"; };
 		5E0000000000000000000041 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5E0000000000000000000048 /* ProductivityClipboardTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.objc; path = ProductivityClipboardTests.m; sourceTree = "<group>"; };
+		5E0000000000000000000202 /* SessionTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SessionTests.m; sourceTree = "<group>"; };
+		5E0000000000000000000203 /* SessionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SessionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -447,6 +450,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5E0000000000000000000204 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -475,6 +485,7 @@
 			isa = PBXGroup;
 			children = (
 				5E0000000000000000000043 /* MoonlightTests */,
+				5E0000000000000000000205 /* SessionTests */,
 				5E0000000000000000000040 /* SecondDesk.xcconfig */,
 				98AB2E7F1CAD46830089BB98 /* moonlight-common.xcodeproj */,
 				FB290CF919B2C406004C83CF /* Moonlight */,
@@ -488,6 +499,7 @@
 			isa = PBXGroup;
 			children = (
 				5E0000000000000000000025 /* MoonlightTests.xctest */,
+				5E0000000000000000000203 /* SessionTests.xctest */,
 				FB290CEE19B2C406004C83CF /* SecondDesk.app */,
 				FB1A67532132419700507771 /* Moonlight TV.app */,
 			);
@@ -844,6 +856,14 @@
 			path = MoonlightTests;
 			sourceTree = "<group>";
 		};
+		5E0000000000000000000205 /* SessionTests */ = {
+			isa = PBXGroup;
+			children = (
+				5E0000000000000000000202 /* SessionTests.m */,
+			);
+			path = SessionTests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -903,6 +923,23 @@
 			productReference = 5E0000000000000000000025 /* MoonlightTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		5E0000000000000000000206 /* SessionTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E0000000000000000000207 /* Build configuration list for PBXNativeTarget "SessionTests" */;
+			buildPhases = (
+				5E0000000000000000000208 /* Sources */,
+				5E0000000000000000000204 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5E0000000000000000000209 /* PBXTargetDependency */,
+			);
+			name = SessionTests;
+			productName = SessionTests;
+			productReference = 5E0000000000000000000203 /* SessionTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -931,6 +968,10 @@
 						CreatedOnToolsVersion = 2700;
 						TestTargetID = FB290CED19B2C406004C83CF;
 					};
+					5E0000000000000000000206 = {
+						CreatedOnToolsVersion = 2700;
+						TestTargetID = FB290CED19B2C406004C83CF;
+					};
 				};
 			};
 			buildConfigurationList = FB290CE919B2C406004C83CF /* Build configuration list for PBXProject "Moonlight" */;
@@ -955,6 +996,7 @@
 				FB290CED19B2C406004C83CF /* Moonlight */,
 				FB1A67522132419700507771 /* Moonlight TV */,
 				5E0000000000000000000028 /* MoonlightTests */,
+				5E0000000000000000000206 /* SessionTests */,
 			);
 		};
 /* End PBXProject section */
@@ -1137,6 +1179,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5E0000000000000000000208 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E0000000000000000000201 /* SessionTests.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1151,6 +1201,10 @@
 			targetProxy = FB1A68162132509800507771 /* PBXContainerItemProxy */;
 		};
 		5E0000000000000000000035 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FB290CED19B2C406004C83CF /* Moonlight */;
+		};
+		5E0000000000000000000209 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = FB290CED19B2C406004C83CF /* Moonlight */;
 		};
@@ -1576,6 +1630,46 @@
 			};
 			name = Release;
 		};
+		5E0000000000000000000210 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.leopck.seconddesk.sessiontests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Moonlight;
+			};
+			name = Debug;
+		};
+		5E0000000000000000000211 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.leopck.seconddesk.sessiontests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Moonlight;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1611,6 +1705,15 @@
 			buildConfigurations = (
 				5E0000000000000000000030 /* Debug */,
 				5E0000000000000000000031 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E0000000000000000000207 /* Build configuration list for PBXNativeTarget "SessionTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E0000000000000000000210 /* Debug */,
+				5E0000000000000000000211 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
