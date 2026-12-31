@@ -225,7 +225,7 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     _streamMan = [[StreamManager alloc] initWithConfig:self.streamConfig
                                             renderView:_streamView
                                    connectionCallbacks:self];
-    NSOperationQueue* opQueue = _streamQueue ?: [[NSOperationQueue alloc] init];
+    NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
     [opQueue addOperation:_streamMan];
 #endif
     
