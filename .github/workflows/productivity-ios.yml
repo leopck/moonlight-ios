@@ -34,6 +34,12 @@ jobs:
         run: |
           echo "iphone=$(python3 ci/select_simulator.py iPhone)" >> "$GITHUB_OUTPUT"
           echo "ipad=$(python3 ci/select_simulator.py iPad)" >> "$GITHUB_OUTPUT"
+      # Shows all errors at once instead of stopping at the first.
+      - name: Compile the app and its tests
+        run: |
+          xcodebuild build-for-testing -project Moonlight.xcodeproj -scheme MoonlightTests \
+            -destination "platform=iOS Simulator,name=${{ steps.simulators.outputs.iphone }}" \
+            CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES
       - name: Test on iPhone and render screens
         env:
           # xcodebuild hands variables with this prefix to the tests.
