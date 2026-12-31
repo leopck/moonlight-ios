@@ -16,7 +16,7 @@ PIDS=()
 cleanup() {
   local status=$?
   screencapture -x "$OUT/mac-screen.png" 2>/dev/null || true
-  for pid in "${PIDS[@]}"; do kill -9 "$pid" 2>/dev/null || true; done
+  for pid in ${PIDS[@]+"${PIDS[@]}"}; do kill -9 "$pid" 2>/dev/null || true; done
   exit "$status"
 }
 trap cleanup EXIT
@@ -58,12 +58,12 @@ xcrun simctl boot "$UDID" || true
 xcrun simctl bootstatus "$UDID" -b >"$OUT/boot.log" 2>&1
 echo "ok: $DEVICE started after $SECONDS s"
 # A new device is busy with its first setup for some minutes.
-for _ in $(seq 90); do
+for _ in $(seq 18); do
   [[ $(sysctl -n vm.loadavg | awk '{print ($2 < 8)}') == 1 ]] && break
   sleep 10
 done
 echo "ok: load $(sysctl -n vm.loadavg) after $SECONDS s"
-ps -Aro %cpu,comm | head -12
+ps -Aro %cpu,comm | awk 'NR <= 12 { n = split($0, part, "/"); print $1, part[n] }'
 xcrun simctl spawn "$UDID" log stream --style compact --level info \
   --predicate 'process == "SecondDesk" AND NOT subsystem BEGINSWITH "com.apple"' >"$OUT/app.log" 2>&1 &
 PIDS+=($!)
