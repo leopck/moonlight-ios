@@ -47,7 +47,7 @@
     }
     [self addButton:@"Monitor" action:@selector(showMonitors) enabled:_displays.count > 0];
     [self addButton:@"Keyboard" action:@selector(requestKeyboard) enabled:YES];
-    [self addPasteControl];
+    [self addButton:@"Paste" action:@selector(requestPaste) enabled:YES];
     [self addButton:_directTouch ? @"Mouse: Direct touch" : @"Mouse: Trackpad" action:@selector(requestMouseMode) enabled:YES];
     NSString *quality = _quality == PRODUCTIVITY_QUALITY_WORK ? @"Work" :
         (_quality == PRODUCTIVITY_QUALITY_GAME ? @"Game" : @"Mobile data");
@@ -68,19 +68,6 @@
     button.accessibilityIdentifier = [NSString stringWithFormat:@"productivity.%@", [title componentsSeparatedByString:@":"].firstObject];
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     [_stack addArrangedSubview:button];
-}
-
-- (void)addPasteControl {
-    if (@available(iOS 16.0, *)) {
-        UIPasteControl *paste = [[UIPasteControl alloc] init];
-        paste.accessibilityLabel = @"Paste";
-        paste.accessibilityIdentifier = @"productivity.Paste";
-        [paste addTarget:self action:@selector(requestPaste) forControlEvents:UIControlEventTouchUpInside];
-        [_stack addArrangedSubview:paste];
-    }
-    else {
-        [self addButton:@"Paste" action:@selector(requestPaste) enabled:YES];
-    }
 }
 
 - (UIAlertController *)sheetWithTitle:(NSString *)title {

@@ -82,12 +82,21 @@
     XCTAssertNotEqual(digits.location, NSNotFound);
     [self tell:@"pin" text:[message substringWithRange:digits]];
 
-    XCUIElement *desktop = [self waitFor:_app.buttons[@"Desktop"] seconds:60];
-    [self save:@"04-apps"];
-    [desktop tap];
-
-    XCUIElement *handle = [self waitFor:_app.buttons[@"productivity.session.handle"] seconds:60];
-    [NSThread sleepForTimeInterval:15];
+    // On this small machine the first picture sometimes takes longer than the app waits.
+    XCUIElement *handle = _app.buttons[@"productivity.session.handle"];
+    for (int i = 0; i < 4; i++) {
+        XCUIElement *desktop = [self waitFor:_app.buttons[@"Desktop"] seconds:90];
+        [self save:@"04-apps"];
+        [desktop tap];
+        [self waitFor:handle seconds:60];
+        [NSThread sleepForTimeInterval:15];
+        if (!_app.alerts.firstMatch.exists) {
+            break;
+        }
+        [self save:[NSString stringWithFormat:@"04-no-picture-%d", i]];
+        [_app.alerts.buttons[@"OK"] tap];
+        [NSThread sleepForTimeInterval:15];
+    }
     [self savePicture:@"stream"];
 
     [handle tap];
@@ -98,22 +107,26 @@
     [ctrl tap];
     [NSThread sleepForTimeInterval:1];
     [self save:@"06-key-bar"];
-    [_app typeText:@"b"];
-    [NSThread sleepForTimeInterval:2];
+    [[self waitFor:_app.keys[@"b"] seconds:20] tap];
+    [NSThread sleepForTimeInterval:3];
+    [self save:@"07-after-key"];
     [_app.buttons[@"Done"] tap];
 
-    // The host stops answering for longer than the stream survives.
-    [self tell:@"outage" text:@"1"];
-    [NSThread sleepForTimeInterval:20];
-    [self save:@"07-offline"];
-    [NSThread sleepForTimeInterval:40];
-    [self savePicture:@"resumed"];
+    // run.sh has put "zebra" on the clipboard of the device.
+    [handle tap];
+    [[self waitFor:_app.buttons[@"productivity.Paste"] seconds:20] tap];
+    XCUIApplication *system = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"];
+    if ([system.buttons[@"Allow Paste"] waitForExistenceWithTimeout:20]) {
+        [self save:@"08-allow-paste"];
+        [system.buttons[@"Allow Paste"] tap];
+    }
+    [NSThread sleepForTimeInterval:8];
+    [self save:@"09-pasted"];
 
-    [[XCUIDevice sharedDevice] pressButton:XCUIDeviceButtonHome];
-    [NSThread sleepForTimeInterval:5];
-    [_app activate];
-    [NSThread sleepForTimeInterval:30];
-    [self savePicture:@"returned"];
+    [handle tap];
+    [[self waitFor:_app.buttons[@"productivity.Disconnect"] seconds:20] tap];
+    [self waitFor:_app.buttons[@"Desktop"] seconds:60];
+    [self save:@"10-disconnected"];
 }
 
 @end

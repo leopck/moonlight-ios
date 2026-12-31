@@ -69,6 +69,7 @@
         UIButtonConfiguration *configuration = button.configuration;
         configuration.background.backgroundColor = [UIColor clearColor];
         configuration.baseForegroundColor = [UIColor labelColor];
+        configuration.title = button.accessibilityLabel;
         button.accessibilityValue = nil;
         button.configuration = configuration;
     }
@@ -79,9 +80,11 @@
         }
         UIButton *button = _buttons[@(modifier.keyCode)];
         UIButtonConfiguration *configuration = button.configuration;
-        configuration.background.backgroundColor = modifier.locked ? [UIColor systemBlueColor] : [UIColor tertiarySystemFillColor];
-        configuration.baseForegroundColor = modifier.locked ? [UIColor whiteColor] : [UIColor labelColor];
-        button.accessibilityValue = modifier.locked ? @"Locked" : @"Latched";
+        configuration.background.backgroundColor = [UIColor systemBlueColor];
+        configuration.baseForegroundColor = [UIColor whiteColor];
+        // A dot shows that the key stays down until it is tapped again.
+        configuration.title = [button.accessibilityLabel stringByAppendingString:modifier.locked ? @" \u2022" : @""];
+        button.accessibilityValue = modifier.locked ? @"Held" : @"For the next key";
         button.configuration = configuration;
     }
 }

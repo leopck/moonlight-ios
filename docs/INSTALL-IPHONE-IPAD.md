@@ -12,7 +12,8 @@ It installs next to the official Moonlight app.
 - An iPhone or iPad supported by the SecondDesk build.
 - An Apple ID. A free Apple ID is enough.
 - A Windows PC and a USB cable.
-- The `SecondDesk-unsigned.ipa` file from the Actions artifacts.
+- `SecondDesk-<version>-unsigned.ipa` from the
+  [releases page](https://github.com/leopck/moonlight-ios/releases).
 - The official Tailscale app when you connect away from home.
 - Access to the same home network for AltStore refreshes.
 
@@ -27,7 +28,7 @@ Do not use the Microsoft Store versions for this setup.
 4. Unlock the device and choose **Trust** if iOS asks.
 5. Open Sideloadly.
 6. Select the device and enter your Apple ID.
-7. Drag `SecondDesk-unsigned.ipa` into Sideloadly.
+7. Drag the IPA file into Sideloadly.
 8. Select **Start** and follow Apple’s sign-in prompts.
 9. On the device, open **Settings > General > VPN & Device Management**.
 10. Select your Apple ID under **Developer App** and trust it.
@@ -49,10 +50,21 @@ Do not enter your Apple ID into SecondDesk itself.
 6. Enter your Apple ID when AltServer asks.
 7. On the device, trust your Apple ID under **Settings > General > VPN & Device Management**.
 8. Enable **Developer Mode** if iOS asks, then restart the device.
-9. Transfer `SecondDesk-unsigned.ipa` to the device.
+9. Transfer the IPA file to the device.
 10. Open AltStore. Choose **My Apps > +** and select the IPA.
 11. Keep the Windows PC on the same network if AltStore asks for AltServer.
 12. Open SecondDesk after AltStore finishes signing and installing.
+
+## In a session
+
+Tap the three dots to open the menu: monitor, keyboard, paste, mouse mode,
+quality and disconnect. The key bar above the keyboard has Esc, Tab, Ctrl, Alt,
+Shift, Win, arrows and F keys. Tap **Ctrl** once for the next key only, twice to
+keep it down.
+
+When you paste for the first time, iOS asks whether SecondDesk may read the
+clipboard. To stop the question, open **Settings > Apps > SecondDesk > Paste from
+Other Apps** and choose **Allow**.
 
 ## Renew after seven days
 
@@ -92,6 +104,11 @@ Install the official Tailscale app instead.
 1. Keep the home PC on.
 2. Join the PC, iPhone, or iPad to the same Tailscale network.
 3. Turn on Tailscale on the mobile device.
-4. In SecondDesk, choose **Add computer**.
-5. Enter the PC’s Tailscale name or its `100.x` address.
-6. Pair with Sunshine and start the desktop.
+4. In SecondDesk, tap **Add computer** and enter the PC’s Tailscale name or its
+   `100.x` address.
+5. Tap the PC. On the PC, open **SecondDesk > This PC > Approve a new device** and
+   type the 4-digit PIN.
+6. Tap **Desktop**.
+
+The full steps are in
+[Use SecondDesk away from home](https://github.com/leopck/SecondDesk/blob/main/docs/AWAY-FROM-HOME.md).

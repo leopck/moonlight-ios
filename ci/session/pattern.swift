@@ -30,7 +30,7 @@ final class Pattern: NSView {
 
     override func mouseDown(with event: NSEvent) { report("press left") }
     override func keyDown(with event: NSEvent) {
-        report("press key \(event.keyCode) control=\(event.modifierFlags.contains(.control))")
+        report("press key \(event.keyCode) control=\(event.modifierFlags.contains(.control)) text=\(event.characters ?? "")")
     }
     override func flagsChanged(with event: NSEvent) {
         report("control=\(event.modifierFlags.contains(.control))")
