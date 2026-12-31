@@ -97,7 +97,11 @@
         // After a failed try, the app may be back at the list of computers.
         XCUIElement *desktop = _app.buttons[@"Desktop"];
         for (int j = 0; j < 6 && ![desktop waitForExistenceWithTimeout:20]; j++) {
-            if (_app.buttons[@"fixture"].hittable && !_app.alerts.firstMatch.exists) {
+            // The app offers "Wake PC" while the host is still starting again.
+            if (_app.buttons[@"Wake PC"].exists) {
+                [[_app coordinateWithNormalizedOffset:CGVectorMake(0.5, 0.95)] tap];
+            }
+            else if (_app.buttons[@"fixture"].hittable) {
                 [_app.buttons[@"fixture"] tap];
             }
         }

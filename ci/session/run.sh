@@ -103,7 +103,7 @@ EOF
 "$HOST" "$OUT/../sunshine.conf" --creds "${AUTH%%:*}" "${AUTH#*:}" >/dev/null 2>&1 || true
 # Sunshine for macOS ends itself when a session closes ("Hang detected"). Start it again,
 # as its own service does.
-(while true; do "$HOST" "$OUT/../sunshine.conf"; sleep 2; done) >"$HOST_LOG" 2>&1 &
+(while true; do "$HOST" "$OUT/../sunshine.conf" || true; sleep 2; done) >"$HOST_LOG" 2>&1 &
 PIDS+=($!)
 wait_for 60 "the host answers" host_answers
 ADDRESS=$(ipconfig getifaddr en0)
