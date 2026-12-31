@@ -16,8 +16,6 @@ PIDS=()
 cleanup() {
   local status=$?
   screencapture -x "$OUT/mac-screen.png" 2>/dev/null || true
-  xcrun simctl spawn booted log show --last 30m --style compact --predicate 'process == "SecondDesk"' \
-    >"$OUT/app.log" 2>/dev/null || true
   for pid in "${PIDS[@]}"; do kill -9 "$pid" 2>/dev/null || true; done
   exit "$status"
 }
@@ -105,11 +103,21 @@ PIDS+=($!)
 ) &
 PIDS+=($!)
 
+# Start the device before the test, because a first start takes minutes here.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+UDID=$(xcrun simctl list -j devices available | jq -r --arg name "$DEVICE" '[.devices[][] | select(.name == $name)] | last | .udid')
+xcrun simctl boot "$UDID" || true
+xcrun simctl bootstatus "$UDID" -b >"$OUT/boot.log" 2>&1
+echo "ok: $DEVICE started after $SECONDS s"
+xcrun simctl spawn "$UDID" log stream --style compact --level debug \
+  --predicate 'process == "SecondDesk" AND NOT subsystem BEGINSWITH "com.apple"' >"$OUT/app.log" 2>&1 &
+PIDS+=($!)
 export TEST_RUNNER_SESSION_FOLDER="$OUT"
 export TEST_RUNNER_SESSION_HOST="$ADDRESS"
 TEST=(-project Moonlight.xcodeproj -scheme SessionTests -parallel-testing-enabled NO
-  -destination "platform=iOS Simulator,name=$DEVICE" CODE_SIGNING_ALLOWED=NO)
+  -destination "platform=iOS Simulator,id=$UDID"
+  # iOS keeps keys only for signed apps. "-" is a local signature without an account.
+  CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
 xcodebuild build-for-testing "${TEST[@]}" >"$OUT/build.log" 2>&1 \
   || { grep ' error:' "$OUT/build.log"; echo "FAILED: the build"; exit 1; }
 echo "ok: built after $SECONDS s"

@@ -658,6 +658,10 @@ static void appendHostCandidate(NSMutableArray<NSString *> *candidates, NSString
 }
 
 - (void) addHostClicked {
+    [self showAddHostWithAddress:nil];
+}
+
+- (void) showAddHostWithAddress:(NSString*)address {
     Log(LOG_D, @"Clicked add host");
     UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add computer" message:@"Enter the PC address, its Tailscale machine name, or its 100.x Tailscale address." preferredStyle:UIAlertControllerStyleAlert];
 #if !TARGET_OS_TV
@@ -706,7 +710,7 @@ static void appendHostCandidate(NSMutableArray<NSString *> *candidates, NSString
                                     [ProductivityPages openTailscale];
                                 }]];
                                 [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:@"Try again" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-                                    [self addHostClicked];
+                                    [self showAddHostWithAddress:hostAddress];
                                 }]];
                             }
 #endif
@@ -721,6 +725,7 @@ static void appendHostCandidate(NSMutableArray<NSString *> *candidates, NSString
         }];
     }]];
     [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.text = address;
         textField.autocorrectionType = UITextAutocorrectionTypeNo;
         textField.spellCheckingType = UITextSpellCheckingTypeNo;
         textField.autocapitalizationType = UITextAutocapitalizationTypeNone;

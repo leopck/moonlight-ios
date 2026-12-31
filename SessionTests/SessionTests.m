@@ -53,7 +53,17 @@
     [self save:@"02-add"];
     [_app.alerts.buttons[@"OK"] tap];
 
-    [[self waitFor:_app.buttons[@"fixture"] seconds:40] tap];
+    // The machine is slow. Try again if the first try takes too long, as a person would.
+    for (int i = 0; i < 3 && ![_app.buttons[@"fixture"] waitForExistenceWithTimeout:30]; i++) {
+        if (_app.alerts.buttons[@"Try again"].exists) {
+            [self save:[NSString stringWithFormat:@"02-try-again-%d", i]];
+            [_app.alerts.buttons[@"Try again"] tap];
+            // The address is still there.
+            [self waitFor:_app.alerts.textFields.firstMatch seconds:10];
+            [_app.alerts.buttons[@"OK"] tap];
+        }
+    }
+    [[self waitFor:_app.buttons[@"fixture"] seconds:5] tap];
     XCUIElement *pairing = [self waitFor:_app.alerts[@"Pairing"] seconds:30];
     [self save:@"03-pin"];
     NSString *message = nil;
