@@ -10,7 +10,9 @@
 #import "StreamView.h"
 #import "ControllerSupport.h"
 #import "Controller.h"
+#import "TemporarySettings.h"
 #include "Limelight.h"
+#include "ProductivityPolicy.h"
 
 #define UPDATE_BUTTON(x, y) (buttonFlags = \
 (y) ? (buttonFlags | (x)) : (buttonFlags & ~(x)))
@@ -113,6 +115,17 @@ static float L2_X;
 static float L2_Y;
 static float L3_X;
 static float L3_Y;
+
++ (OnScreenControlsLevel) levelFromSettings:(TemporarySettings*)settings {
+    OnScreenControlsLevel level = (OnScreenControlsLevel)[settings.onscreenControls integerValue];
+#if !TARGET_OS_TV
+    if (level == OnScreenControlsLevelAuto &&
+        [[NSUserDefaults standardUserDefaults] integerForKey:@"ProductivityQualityPreset"] != PRODUCTIVITY_QUALITY_GAME) {
+        return OnScreenControlsLevelOff;
+    }
+#endif
+    return level;
+}
 
 - (id) initWithView:(UIView*)view controllerSup:(ControllerSupport*)controllerSupport streamConfig:(StreamConfiguration*)streamConfig {
     self = [self init];

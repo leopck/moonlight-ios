@@ -10,6 +10,7 @@
 
 @class ControllerSupport;
 @class StreamConfiguration;
+@class TemporarySettings;
 
 @interface OnScreenControls : NSObject
 
@@ -24,6 +25,11 @@ typedef NS_ENUM(NSInteger, OnScreenControlsLevel) {
     OnScreenControlsLevelAutoGCExtendedGamepad,
     OnScreenControlsLevelAutoGCExtendedGamepadWithStickButtons
 };
+
+// Moonlight shows game buttons by itself when no gamepad is connected. On a desktop
+// they would cover the picture and tell the PC about a gamepad that does not exist,
+// so only the Game quality does that. Buttons chosen in the settings always show.
++ (OnScreenControlsLevel) levelFromSettings:(TemporarySettings*)settings;
 
 - (id) initWithView:(UIView*)view controllerSup:(ControllerSupport*)controllerSupport streamConfig:(StreamConfiguration*)streamConfig;
 - (BOOL) handleTouchDownEvent:(NSSet*)touches;

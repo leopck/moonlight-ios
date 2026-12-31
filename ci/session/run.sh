@@ -94,6 +94,7 @@ PIDS+=($!)
 cat >"$OUT/../sunshine.conf" <<EOF
 sunshine_name = fixture
 encoder = software
+sw_preset = ultrafast
 system_tray = disabled
 file_state = $OUT/../state.json
 credentials_file = $OUT/../state.json

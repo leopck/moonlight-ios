@@ -44,6 +44,9 @@
 
 - (void)testSession {
     NSString *address = NSProcessInfo.processInfo.environment[@"SESSION_HOST"];
+    // The small test machine cannot encode a full-size picture. These are the settings
+    // that "Quality: Mobile data" writes.
+    _app.launchArguments = @[@"-ProductivityQualityPreset", @"2", @"-ProductivityQualityChosen", @"1"];
     [_app launch];
 
     XCUIElement *add = [self waitFor:_app.buttons[@"Add computer"] seconds:120];

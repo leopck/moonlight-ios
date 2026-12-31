@@ -109,7 +109,7 @@
     }
     
     onScreenControls = [[OnScreenControls alloc] initWithView:self controllerSup:controllerSupport streamConfig:streamConfig];
-    OnScreenControlsLevel level = (OnScreenControlsLevel)[settings.onscreenControls integerValue];
+    OnScreenControlsLevel level = [OnScreenControls levelFromSettings:settings];
     if (directTouch) {
         Log(LOG_I, @"On-screen controls disabled in Direct touch mode");
         [onScreenControls setLevel:OnScreenControlsLevelOff];
@@ -500,7 +500,7 @@
         [onScreenControls setLevel:OnScreenControlsLevelOff];
     }
     else {
-        OnScreenControlsLevel level = (OnScreenControlsLevel)[[[[DataManager alloc] init] getSettings].onscreenControls integerValue];
+        OnScreenControlsLevel level = [OnScreenControls levelFromSettings:[[[DataManager alloc] init] getSettings]];
         if (level == OnScreenControlsLevelAuto) {
             [controllerSupport initAutoOnScreenControlMode:onScreenControls];
         }
