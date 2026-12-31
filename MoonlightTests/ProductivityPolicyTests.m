@@ -46,16 +46,16 @@
     ProductivityModifierState state = {0};
     int16_t keys[4];
     ProductivityModifier *modifier = ProductivityTapModifier(&state, 0xA2);
-    XCTAssertTrue(modifier.down);
-    XCTAssertFalse(modifier.locked);
+    XCTAssertTrue(modifier->down);
+    XCTAssertFalse(modifier->locked);
     XCTAssertEqual(ProductivityReleaseLatched(&state, keys), 1u);
     modifier = ProductivityTapModifier(&state, 0xA2);
     modifier = ProductivityTapModifier(&state, 0xA2);
-    XCTAssertTrue(modifier.locked);
+    XCTAssertTrue(modifier->locked);
     XCTAssertEqual(ProductivityReleaseLatched(&state, keys), 0u);
     XCTAssertEqual(ProductivityReleaseAllModifiers(&state, keys), 1u);
     XCTAssertEqual(keys[0], 0xA2);
-    XCTAssertFalse(ProductivityTapModifier(&state, 0xA0).locked);
+    XCTAssertFalse(ProductivityTapModifier(&state, 0xA0)->locked);
 }
 
 - (void)testVirtualDesktopMouseMapping {
