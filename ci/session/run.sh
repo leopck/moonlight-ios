@@ -16,6 +16,8 @@ PIDS=()
 cleanup() {
   local status=$?
   screencapture -x "$OUT/mac-screen.png" 2>/dev/null || true
+  xcrun simctl spawn booted log show --last 30m --style compact --predicate 'process == "SecondDesk"' \
+    >"$OUT/app.log" 2>/dev/null || true
   for pid in "${PIDS[@]}"; do kill -9 "$pid" 2>/dev/null || true; done
   exit "$status"
 }
@@ -32,6 +34,7 @@ wait_for() { # wait_for <seconds> <description> <command...>
 }
 api() { curl -fsSk -m 60 -u "$AUTH" "$@"; }
 host_answers() { api "$API/config" >/dev/null 2>&1; }
+reachable() { curl -fsS -m 5 "http://$ADDRESS:47989/serverinfo" >"$OUT/serverinfo.xml" 2>"$OUT/serverinfo.err"; }
 connections() { grep -c 'CLIENT CONNECTED' "$HOST_LOG" || true; }
 
 # This machine is thrown away afterwards. On it, let the host see the screen and type.
@@ -57,6 +60,8 @@ allow kTCCServiceAccessibility "$HOST"
 allow kTCCServicePostEvent "$HOST"
 sudo killall tccd 2>/dev/null || true
 
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate off || true
+
 swiftc "$HERE/pattern.swift" -o "$OUT/../pattern"
 "$OUT/../pattern" >"$OUT/pattern.log" 2>&1 &
 PIDS+=($!)
@@ -74,6 +79,8 @@ EOF
 HOST_PID=$!
 PIDS+=("$HOST_PID")
 wait_for 60 "the host answers" host_answers
+ADDRESS=$(ipconfig getifaddr en0)
+wait_for 20 "the host answers on $ADDRESS" reachable
 sleep 5
 screencapture -x "$OUT/mac-start.png" || true
 grep -iE 'encoder|permission|display|error|fatal' "$HOST_LOG" | tail -30 || true
@@ -100,13 +107,18 @@ PIDS+=($!)
 
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 export TEST_RUNNER_SESSION_FOLDER="$OUT"
-TEST_RUNNER_SESSION_HOST=$(ipconfig getifaddr en0)
-export TEST_RUNNER_SESSION_HOST
+export TEST_RUNNER_SESSION_HOST="$ADDRESS"
+TEST=(-project Moonlight.xcodeproj -scheme SessionTests -parallel-testing-enabled NO
+  -destination "platform=iOS Simulator,name=$DEVICE" CODE_SIGNING_ALLOWED=NO)
+xcodebuild build-for-testing "${TEST[@]}" >"$OUT/build.log" 2>&1 \
+  || { grep ' error:' "$OUT/build.log"; echo "FAILED: the build"; exit 1; }
+echo "ok: built after $SECONDS s"
+# A simulator that hangs must not use up the whole job.
+(sleep 1500; echo "FAILED: the session took too long"; pkill xcodebuild) &
+PIDS+=($!)
 status=0
-xcodebuild test -project Moonlight.xcodeproj -scheme SessionTests -parallel-testing-enabled NO \
-  -destination "platform=iOS Simulator,name=$DEVICE" CODE_SIGNING_ALLOWED=NO \
-  >"$OUT/xcodebuild.log" 2>&1 || status=$?
-grep -E "Test [Cc]ase|: error:|SessionTests.m:[0-9]+|\*\* " "$OUT/xcodebuild.log" | grep -v 'ld: warning' | tail -30 || true
+xcodebuild test-without-building "${TEST[@]}" >"$OUT/xcodebuild.log" 2>&1 || status=$?
+grep -E "Test [Cc]ase|: error:" "$OUT/xcodebuild.log" | tail -30 || true
 cat "$OUT/pattern.log"
 ((status == 0)) || { echo "FAILED: the app did not get through the session"; tail -60 "$HOST_LOG"; exit 1; }
 

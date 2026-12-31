@@ -695,7 +695,7 @@ static void appendHostCandidate(NSMutableArray<NSString *> *candidates, NSString
 #if !TARGET_OS_TV
                             BOOL awayFromHome = ![Utils isActiveNetworkVPN];
                             if (awayFromHome) {
-                                message = [message stringByAppendingString:@"\n\nYou seem to be away from home. Turn on Tailscale and try again"];
+                                message = [message stringByAppendingString:@"\n\nIf you are away from home, turn on Tailscale and try again."];
                             }
 #endif
                             UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:@"Add computer" message:message preferredStyle:UIAlertControllerStyleAlert];

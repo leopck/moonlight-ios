@@ -79,6 +79,10 @@
     [self save:@"05-session-menu"];
     [keyboard tap];
     XCUIElement *ctrl = [self waitFor:_app.buttons[@"Ctrl"] seconds:20];
+    // iOS introduces its keyboard once on a new device.
+    if ([_app.buttons[@"Continue"] waitForExistenceWithTimeout:3]) {
+        [_app.buttons[@"Continue"] tap];
+    }
     [ctrl tap];
     [NSThread sleepForTimeInterval:1];
     [self save:@"06-key-bar"];
