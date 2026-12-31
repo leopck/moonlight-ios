@@ -18,9 +18,11 @@ jobs:
   build_test_ipa:
     name: iPhone/iPad tests, IPA, then tvOS
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
+      # Some Mac machines hang here. Fail soon, so that another one can try.
       - uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           submodules: recursive
       - name: Check runner Xcode
