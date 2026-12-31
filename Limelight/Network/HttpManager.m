@@ -553,6 +553,11 @@
             [NSURLQueryItem queryItemWithName:@"clientHdrCapDisplayData" value:@"0x0x0x0x0x0x0x0x0x0x0"],
         ]];
     }
+#if !TARGET_OS_TV
+    // An empty selector pins stock behavior to the default display. Hosts which
+    // do not understand display ignore it and retain upstream behavior.
+    [queryItems addObject:[NSURLQueryItem queryItemWithName:@"display" value:config.displayName ?: @""]];
+#endif
     [queryItems addObjectsFromArray:@[
         [NSURLQueryItem queryItemWithName:@"localAudioPlayMode" value:(config.playAudioOnPC ? @"1" : @"0")],
         [NSURLQueryItem queryItemWithName:@"surroundAudioInfo" value:[NSString stringWithFormat:@"%d", SURROUNDAUDIOINFO_FROM_AUDIO_CONFIGURATION(config.audioConfiguration)]],

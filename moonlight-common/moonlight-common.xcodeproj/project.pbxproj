@@ -73,6 +73,8 @@
 		FB1A680F21324F4900507771 /* peer.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E131CAD422B0089BB98 /* peer.c */; };
 		FB1A681021324F4900507771 /* protocol.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E151CAD422B0089BB98 /* protocol.c */; };
 		FB1A681121324F4900507771 /* unix.c in Sources */ = {isa = PBXBuildFile; fileRef = 98AB2E171CAD422B0089BB98 /* unix.c */; };
+		5EC000000000000000000001 /* ClipboardSnapshot.c in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000003 /* ClipboardSnapshot.c */; };
+		5EC000000000000000000002 /* ClipboardSnapshot.c in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000003 /* ClipboardSnapshot.c */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -167,6 +169,7 @@
 		A10000162F00000100000001 /* VideoFormats.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VideoFormats.h; sourceTree = "<group>"; };
 		FB1A67EF21324EE300507771 /* libmoonlight-common-tv.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libmoonlight-common-tv.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		FB290E2E19B37A4E004C83CF /* libmoonlight-common.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libmoonlight-common.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5EC000000000000000000003 /* ClipboardSnapshot.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ClipboardSnapshot.c; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -293,6 +296,7 @@
 				98AB2E211CAD423B0089BB98 /* InputStream.c */,
 				98AB2E221CAD423B0089BB98 /* Limelight-internal.h */,
 				98AB2E231CAD423B0089BB98 /* Limelight.h */,
+				5EC000000000000000000003 /* ClipboardSnapshot.c */,
 				98AB2E241CAD423B0089BB98 /* LinkedBlockingQueue.c */,
 				98AB2E251CAD423B0089BB98 /* LinkedBlockingQueue.h */,
 				98AB2E261CAD423B0089BB98 /* Misc.c */,
@@ -419,6 +423,7 @@
 				9857AF0A1EBE85E10084F99E /* oblas_lite.c in Sources */,
 				98F145362667D847004018E3 /* RtpAudioQueue.c in Sources */,
 				FB1A67FA21324F4900507771 /* AudioStream.c in Sources */,
+				5EC000000000000000000002 /* ClipboardSnapshot.c in Sources */,
 				FB1A67FB21324F4900507771 /* ByteBuffer.c in Sources */,
 				FB1A67FC21324F4900507771 /* Connection.c in Sources */,
 				FB1A67FD21324F4900507771 /* ControlStream.c in Sources */,
@@ -460,6 +465,7 @@
 				98C1FC142184124C0023FDDF /* SimpleStun.c in Sources */,
 				98F145352667D847004018E3 /* RtpAudioQueue.c in Sources */,
 				98AB2E401CAD425A0089BB98 /* AudioStream.c in Sources */,
+				5EC000000000000000000001 /* ClipboardSnapshot.c in Sources */,
 				98AB2E411CAD425A0089BB98 /* ByteBuffer.c in Sources */,
 				98AB2E421CAD425A0089BB98 /* Connection.c in Sources */,
 				98AB2E431CAD425A0089BB98 /* ControlStream.c in Sources */,

@@ -1,0 +1,5 @@
+// Add your Personal Team ID here only for local Xcode signing. Keep it empty
+// for an unsigned build or for tools which ask for an Apple ID themselves.
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = io.github.leopck.seconddesk
+PRODUCT_NAME = SecondDesk

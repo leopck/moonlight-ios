@@ -14,6 +14,8 @@
 
 - (void) userInteractionBegan;
 - (void) userInteractionEnded;
+@optional
+- (void) menuRequestedPaste;
 
 @end
 
@@ -29,6 +31,10 @@
 - (void) showOnScreenControls;
 - (OnScreenControlsLevel) getCurrentOscState;
 - (CGSize) getVideoAreaSize;
+- (void)toggleKeyboard;
+- (void)setDirectTouchMode:(BOOL)directTouch;
+- (void)releaseAllInput;
+- (BOOL)directTouchMode;
 
 #if !TARGET_OS_TV
 - (void) updateCursorLocation:(CGPoint)location isMouse:(BOOL)isMouse;

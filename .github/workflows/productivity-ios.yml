@@ -1,0 +1,135 @@
+name: SecondDesk iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label for all Mac jobs
+        required: true
+        type: string
+        default: xcode-27
+  push:
+    branches: [rebase/rc7]
+
+permissions:
+  contents: read
+
+env:
+  RUNNER_LABEL: ${{ inputs.runner || 'xcode-27' }}
+
+jobs:
+  build_test_ipa:
+    name: iPhone/iPad tests, IPA, then tvOS
+    runs-on: ${{ env.RUNNER_LABEL }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Check runner Xcode
+        run: xcodebuild -version
+      - name: Download private dependencies
+        run: python3 setup-deps.py
+      - name: Test on iPhone and render screens
+        env:
+          SECONDDESK_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots/iphone
+        run: |
+          set -o pipefail
+          xcodebuild test -project Moonlight.xcodeproj -scheme MoonlightTests \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -skip-testing:MoonlightTests/ProductivityEndToEndTests \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Test on iPad and render screens
+        env:
+          SECONDDESK_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots/ipad
+        run: |
+          set -o pipefail
+          xcodebuild test -project Moonlight.xcodeproj -scheme MoonlightTests \
+            -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M4)' \
+            -skip-testing:MoonlightTests/ProductivityEndToEndTests \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Save screenshots
+        uses: actions/upload-artifact@v6
+        with:
+          name: seconddesk-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: error
+      - name: Build an unsigned device IPA
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/ipa-build"
+          PAYLOAD="$RUNNER_TEMP/Payload"
+          xcodebuild -project Moonlight.xcodeproj -target Moonlight \
+            -configuration Release -destination 'generic/platform=iOS' \
+            build ACTION=build CONFIGURATION_BUILD_DIR="$OUT" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          mkdir -p "$PAYLOAD"
+          cp -R "$OUT/SecondDesk.app" "$PAYLOAD/SecondDesk.app"
+          (cd "$RUNNER_TEMP" && zip -qry SecondDesk-unsigned.ipa Payload)
+      - name: Save the unsigned IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: SecondDesk-unsigned.ipa
+          path: ${{ runner.temp }}/SecondDesk-unsigned.ipa
+          if-no-files-found: error
+      # Keep tvOS last so its SDK or setup does not hide the unit-test result.
+      - name: Build tvOS with unchanged stock behavior
+        run: xcodebuild -project Moonlight.xcodeproj -scheme 'Moonlight TV' -configuration Release -destination 'generic/platform=tvOS Simulator' build CODE_SIGNING_ALLOWED=NO
+      - name: Collect XCTest result bundles
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/test-results"
+          find ~/Library/Developer/Xcode/DerivedData -path '*Test.xcresult' -type d -print0 | while IFS= read -r -d '' result; do
+            name="$(basename "$(dirname "$result")")-$(basename "$result")"
+            ditto "$result" "$RUNNER_TEMP/test-results/$name"
+          done
+      - name: Save raw XCTest results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: seconddesk-test-results
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+
+  e2e:
+    name: Optional real-Sunshine pair and decoded IDR
+    runs-on: ${{ env.RUNNER_LABEL }}
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - run: python3 setup-deps.py
+      - name: State what this job proves
+        run: |
+          echo 'A configured test pairs with a real localhost Sunshine.'
+          echo 'It starts H.264 video and waits for an IDR sample to reach AVSampleBufferDisplayLayer.'
+          echo 'It does not prove Windows clipboard, monitor switching, or host input.'
+          echo 'A missing host configuration is a skip, not a decoded-frame pass.'
+      - name: Pair and start one real stream when configured
+        env:
+          SECONDDESK_E2E_HOST: ${{ vars.SECONDDESK_E2E_HOST }}
+          SECONDDESK_E2E_PAIR_URL: ${{ vars.SECONDDESK_E2E_PAIR_URL }}
+          SECONDDESK_E2E_ADMIN_USER: ${{ secrets.SECONDDESK_E2E_ADMIN_USER }}
+          SECONDDESK_E2E_ADMIN_PASSWORD: ${{ secrets.SECONDDESK_E2E_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SECONDDESK_E2E_HOST:-}" || -z "${SECONDDESK_E2E_PAIR_URL:-}" ]]; then
+            echo 'SKIP: no real Sunshine host is configured.'
+            echo 'Use a disposable unconfigured host on this runner, not a home address.'
+            exit 0
+          fi
+          case "$SECONDDESK_E2E_HOST" in
+            localhost|localhost:*|127.0.0.1|127.0.0.1:*) ;;
+            *) echo 'The e2e host must be on localhost.'; exit 1 ;;
+          esac
+          export SECONDDESK_E2E_PIN_FILE="$RUNNER_TEMP/seconddesk-pin.txt"
+          rm -f "$SECONDDESK_E2E_PIN_FILE"
+          python3 ci/submit_pair_pin.py &
+          PAIR_PID=$!
+          trap 'kill "$PAIR_PID" 2>/dev/null || true' EXIT
+          xcodebuild test -project Moonlight.xcodeproj -scheme MoonlightTests \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -only-testing:MoonlightTests/ProductivityEndToEndTests
+          wait "$PAIR_PID"

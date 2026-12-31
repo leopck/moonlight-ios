@@ -17,6 +17,10 @@
 #import "HttpRequest.h"
 #import "IdManager.h"
 #import "TemporaryHost.h"
+#if !TARGET_OS_TV
+#import "ProductivityDisplay.h"
+#import "ProductivityClipboard.h"
+#endif
 
 #include <Limelight.h>
 
@@ -88,7 +92,13 @@
         [hMan setUseTrueUid:![serverState containsString:@"MJOLNIR"]];
         
         if (![pairStatus isEqualToString:@"1"]) {
-            // Not paired
+#if !TARGET_OS_TV
+            [self dispatchToCallbacks:^(id<ConnectionCallbacks> callbacks) {
+                if ([callbacks respondsToSelector:@selector(pairingLost)]) {
+                    [callbacks pairingLost];
+                }
+            }];
+#endif
             [self launchFailed:@"Device not paired to PC"];
             return;
         }
@@ -110,7 +120,12 @@
         
         // resumeApp and launchApp handle calling launchFailed
         NSString* sessionUrl;
-        if ([serverState hasSuffix:@"_SERVER_BUSY"]) {
+        if (_config.resumeOnly) {
+            if (![self resumeApp:hMan receiveSessionUrl:&sessionUrl]) {
+                return;
+            }
+        }
+        else if ([serverState hasSuffix:@"_SERVER_BUSY"]) {
             // App already running, resume it
             if (![self resumeApp:hMan receiveSessionUrl:&sessionUrl]) {
                 return;
@@ -204,6 +219,9 @@
     [self dispatchToCallbacks:^(id<ConnectionCallbacks> callbacks) {
         [callbacks connectionStarted];
     }];
+#if !TARGET_OS_TV
+    [self fetchDisplayList];
+#endif
 }
 
 - (void) connectionTerminated:(int)errorCode portTestResults:(unsigned int)portTestResults {
@@ -281,45 +299,155 @@
 }
 
 - (BOOL) launchApp:(HttpManager*)hMan receiveSessionUrl:(NSString**)sessionUrl {
-    HttpResponse* launchResp = [[HttpResponse alloc] init];
-    [hMan executeRequestSynchronously:[HttpRequest requestForResponse:launchResp withUrlRequest:[hMan newLaunchOrResumeRequest:@"launch" config:_config]]];
-    if (self.isCancelled) {
-        return FALSE;
-    }
-    NSString *gameSession = [launchResp getStringTag:@"gamesession"];
-    if (![launchResp isStatusOk]) {
-        [self launchFailed:launchResp.statusMessage];
-        Log(LOG_E, @"Failed Launch Response: %@", launchResp.statusMessage);
-        return FALSE;
-    } else if (gameSession == NULL || [gameSession isEqualToString:@"0"]) {
-        [self launchFailed:@"Failed to launch app"];
-        Log(LOG_E, @"Failed to parse game session");
-        return FALSE;
-    }
-    
-    *sessionUrl = [launchResp getStringTag:@"sessionUrl0"];
-    return TRUE;
+    return [self launchOrResumeApp:hMan verb:@"launch" receiveSessionUrl:sessionUrl];
 }
 
+- (BOOL) launchOrResumeApp:(HttpManager*)hMan
+                       verb:(NSString*)verb
+          receiveSessionUrl:(NSString**)sessionUrl {
+#if !TARGET_OS_TV
+    BOOL usedFallback = NO;
+#endif
+    // A pending launch or capture restart is not a reconnect failure.
+    for (int attempt = 0; attempt <= 20; attempt++) {
+        HttpResponse* response = [[HttpResponse alloc] init];
+        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:response
+                                                           withUrlRequest:[hMan newLaunchOrResumeRequest:verb config:_config]]];
+        if (self.isCancelled) {
+            return FALSE;
+        }
+        if (response.statusCode == 503 && attempt < 20) {
+            [NSThread sleepForTimeInterval:0.5];
+            continue;
+        }
+#if !TARGET_OS_TV
+        if (response.statusCode == 404 && !usedFallback && _config.allowDisplayFallback && _config.displayName.length > 0) {
+            usedFallback = YES;
+            _config.displayName = @"";
+            [self dispatchToCallbacks:^(id<ConnectionCallbacks> callbacks) {
+                if ([callbacks respondsToSelector:@selector(displayFellBackToDefault)]) {
+                    [callbacks displayFellBackToDefault];
+                }
+            }];
+            continue;
+        }
+#endif
+        NSString *successValue = [response getStringTag:[verb isEqualToString:@"launch"] ? @"gamesession" : @"resume"];
+        if (![response isStatusOk]) {
+            [self launchFailed:response.statusMessage];
+            Log(LOG_E, @"Failed %@ response: %@", verb, response.statusMessage);
+            return FALSE;
+        }
+        if (successValue == NULL || [successValue isEqualToString:@"0"]) {
+            [self launchFailed:[NSString stringWithFormat:@"Failed to %@ app", verb]];
+            return FALSE;
+        }
+        *sessionUrl = [response getStringTag:@"sessionUrl0"];
+#if !TARGET_OS_TV
+        ProductivityDisplay* assignment = [ProductivityDisplay assignmentFromXML:response.data];
+        _config.hasDisplayAssignment = assignment != nil;
+        if (assignment != nil) {
+            _config.activeDisplayName = assignment.name;
+            _config.displayX = (int)assignment.x;
+            _config.displayY = (int)assignment.y;
+            _config.displayWidth = (int)assignment.width;
+            _config.displayHeight = (int)assignment.height;
+            _config.desktopX = (int)assignment.desktopX;
+            _config.desktopY = (int)assignment.desktopY;
+            _config.desktopWidth = (int)assignment.desktopWidth;
+            _config.desktopHeight = (int)assignment.desktopHeight;
+        }
+        [self dispatchToCallbacks:^(id<ConnectionCallbacks> callbacks) {
+            if ([callbacks respondsToSelector:@selector(displayAssignmentUpdated)]) {
+                [callbacks displayAssignmentUpdated];
+            }
+        }];
+#endif
+        return TRUE;
+    }
+    [self launchFailed:@"The host display did not become ready"];
+    return FALSE;
+}
+
+#if !TARGET_OS_TV
+- (HttpManager*) newHttpManager {
+    BOOL isCaTrusted = [TemporaryHost isCaTrustedServerId:_config.serverId];
+    return [[HttpManager alloc] initWithAddress:_config.host
+                                      httpsPort:_config.httpsPort
+                                     serverCert:(isCaTrusted ? nil : _config.serverCert)
+                                     useTrueUid:YES
+                                    preferHttps:isCaTrusted];
+}
+
+- (void) fetchDisplayList {
+    if (!_config.hasDisplayAssignment) {
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        HttpManager* manager = [self newHttpManager];
+        @synchronized (self) {
+            if (self.isCancelled) {
+                return;
+            }
+            self->_httpManager = manager;
+        }
+        NSArray* displays = nil;
+        for (int attempt = 0; attempt < 20 && !self.isCancelled; attempt++) {
+            NSError* error = nil;
+            NSData* data = [manager executeRawRequestWithPath:@"/displaylist"
+                                                        query:nil
+                                                    useHttps:YES
+                                                     postBody:nil
+                                                  contentType:nil
+                                                    timeoutMs:2000
+                                             pinnedCert:_config.serverCert
+                                                        error:&error];
+            if (data != nil) {
+                displays = [ProductivityDisplay displayListFromXML:data];
+                break;
+            }
+            if (error.code != 503) {
+                break;
+            }
+            [NSThread sleepForTimeInterval:0.5];
+        }
+        @synchronized (self) {
+            if (self->_httpManager == manager) {
+                self->_httpManager = nil;
+            }
+        }
+        [self dispatchToCallbacks:^(id<ConnectionCallbacks> callbacks) {
+            if ([callbacks respondsToSelector:@selector(displayListUpdated:)]) {
+                [callbacks displayListUpdated:displays];
+            }
+        }];
+    });
+}
+#endif
+
+- (void) pasteFromUserAction {
+#if !TARGET_OS_TV
+    Connection* connection;
+    @synchronized (self) {
+        connection = _connection;
+    }
+    [connection.clipboard pasteFromUserAction];
+#endif
+}
+
+- (void) resetRendererAfterBackground {
+#if !TARGET_OS_TV
+    Connection* connection;
+    @synchronized (self) {
+        connection = _connection;
+    }
+    [connection resetRendererAfterBackground];
+#endif
+}
+
+
 - (BOOL) resumeApp:(HttpManager*)hMan receiveSessionUrl:(NSString**)sessionUrl {
-    HttpResponse* resumeResp = [[HttpResponse alloc] init];
-    [hMan executeRequestSynchronously:[HttpRequest requestForResponse:resumeResp withUrlRequest:[hMan newLaunchOrResumeRequest:@"resume" config:_config]]];
-    if (self.isCancelled) {
-        return FALSE;
-    }
-    NSString* resume = [resumeResp getStringTag:@"resume"];
-    if (![resumeResp isStatusOk]) {
-        [self launchFailed:resumeResp.statusMessage];
-        Log(LOG_E, @"Failed Resume Response: %@", resumeResp.statusMessage);
-        return FALSE;
-    } else if (resume == NULL || [resume isEqualToString:@"0"]) {
-        [self launchFailed:@"Failed to resume app"];
-        Log(LOG_E, @"Failed to parse resume response");
-        return FALSE;
-    }
-    
-    *sessionUrl = [resumeResp getStringTag:@"sessionUrl0"];
-    return TRUE;
+    return [self launchOrResumeApp:hMan verb:@"resume" receiveSessionUrl:sessionUrl];
 }
 
 - (NSString*) getStatsOverlayText {

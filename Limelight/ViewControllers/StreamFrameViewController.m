@@ -12,6 +12,10 @@
 #import "StreamManager.h"
 #import "ControllerSupport.h"
 #import "DataManager.h"
+#if !TARGET_OS_TV
+#import "ProductivityMenuViewController.h"
+#import "ProductivityNetworkMonitor.h"
+#endif
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -37,6 +41,11 @@
 static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 #endif
 
+#if !TARGET_OS_TV
+@interface StreamFrameViewController () <ProductivityMenuDelegate>
+@end
+#endif
+
 @implementation StreamFrameViewController {
     ControllerSupport *_controllerSupport;
     StreamManager *_streamMan;
@@ -57,6 +66,32 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
+    NSArray<ProductivityDisplay*>* _displays;
+    UIButton* _sessionHandle;
+    ProductivityNetworkMonitor* _networkMonitor;
+    UIView* _reconnectOverlay;
+    UILabel* _reconnectLabel;
+    NSTimer* _reconnectTimer;
+    ProductivityReconnectPolicy _reconnectPolicy;
+    NSOperationQueue* _streamQueue;
+    BOOL _manualDisconnect;
+    BOOL _connectionHasStarted;
+    BOOL _monitorSwitchInProgress;
+    BOOL _monitorFallbackInProgress;
+    BOOL _resumeAfterBackground;
+    NSString* _previousDisplayName;
+    NSString* _monitorFailureMessage;
+    BOOL _networkWasAvailable;
+    BOOL _wasMetered;
+    BOOL _usedCellular;
+    BOOL _hasNetworkPath;
+    int _baseWidth;
+    int _baseHeight;
+    int _baseFrameRate;
+    int _baseBitRate;
+    BOOL _baseOptimizeGameSettings;
+    CGPoint _zoomAnchorInVideo;
+    ProductivityQuality _requestedQuality;
 #endif
 }
 
@@ -91,6 +126,21 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     [UIApplication sharedApplication].idleTimerDisabled = YES;
     
     _settings = [[[DataManager alloc] init] getSettings];
+#if !TARGET_OS_TV
+    _baseWidth = self.streamConfig.width;
+    _baseHeight = self.streamConfig.height;
+    _baseFrameRate = self.streamConfig.frameRate;
+    _baseBitRate = self.streamConfig.bitRate;
+    _baseOptimizeGameSettings = self.streamConfig.optimizeGameSettings;
+    _streamQueue = [[NSOperationQueue alloc] init];
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    _requestedQuality = [defaults objectForKey:@"ProductivityQualityPreset"] == nil ?
+        PRODUCTIVITY_QUALITY_WORK : (int)[defaults integerForKey:@"ProductivityQualityPreset"];
+    self.streamConfig.userSelectedQuality = [defaults boolForKey:@"ProductivityQualityChosen"];
+    self.streamConfig.displayName = [defaults stringForKey:[self monitorDefaultsKey]] ?: @"";
+    self.streamConfig.allowDisplayFallback = YES;
+    [self applySelectedQuality];
+#endif
     
     _stageLabel = [[UILabel alloc] init];
     [_stageLabel setUserInteractionEnabled:NO];
@@ -167,7 +217,7 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     _streamMan = [[StreamManager alloc] initWithConfig:self.streamConfig
                                             renderView:_streamView
                                    connectionCallbacks:self];
-    NSOperationQueue* opQueue = [[NSOperationQueue alloc] init];
+    NSOperationQueue* opQueue = _streamQueue ?: [[NSOperationQueue alloc] init];
     [opQueue addOperation:_streamMan];
     
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -199,8 +249,12 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
                                                object: nil];
 #endif
     
-    // Only enable scroll and zoom in absolute touch mode
-    if (_settings.absoluteTouchMode) {
+    // All work modes use the same 4x local picture zoom on iPhone and iPad.
+    BOOL usePictureZoom = _settings.absoluteTouchMode;
+#if !TARGET_OS_TV
+    usePictureZoom = YES;
+#endif
+    if (usePictureZoom) {
         _scrollView = [[UIScrollView alloc] initWithFrame:self.view.frame];
 #if !TARGET_OS_TV
         // A top-edge tap should click the host without moving the zoomed viewport.
@@ -210,7 +264,8 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
         [_scrollView setShowsHorizontalScrollIndicator:NO];
         [_scrollView setShowsVerticalScrollIndicator:NO];
         [_scrollView setDelegate:self];
-        [_scrollView setMaximumZoomScale:10.0f];
+        [_scrollView setMaximumZoomScale:4.0f];
+        [_scrollView.panGestureRecognizer setEnabled:NO];
         
         // Add StreamView inside a UIScrollView for absolute mode
         [_scrollView addSubview:_streamView];
@@ -224,7 +279,360 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     [self.view addSubview:_stageLabel];
     [self.view addSubview:_spinner];
     [self.view addSubview:_tipLabel];
+#if !TARGET_OS_TV
+    [self setupSessionChrome];
+#endif
 }
+
+#if !TARGET_OS_TV
+- (NSString *)monitorDefaultsKey {
+    return [NSString stringWithFormat:@"ProductivityMonitor.%@", self.streamConfig.serverId ?: self.streamConfig.host];
+}
+
+- (void)applySelectedQuality {
+    self.streamConfig.width = _baseWidth;
+    self.streamConfig.height = _baseHeight;
+    self.streamConfig.frameRate = _baseFrameRate;
+    self.streamConfig.bitRate = _baseBitRate;
+    self.streamConfig.optimizeGameSettings = _baseOptimizeGameSettings;
+    self.streamConfig.qualityPreset = ProductivitySelectQuality(_requestedQuality,
+                                                                 self.streamConfig.userSelectedQuality,
+                                                                 self.streamConfig.mobileQualityHint);
+    ProductivityQualityConfig quality = {
+        self.streamConfig.width, self.streamConfig.height, self.streamConfig.frameRate,
+        self.streamConfig.bitRate, self.streamConfig.optimizeGameSettings,
+    };
+    CGSize native = [Utils getDisplayResolutionForWindow:self.view.window safeArea:NO];
+    ProductivityApplyQuality(self.streamConfig.qualityPreset, (int)native.width, (int)native.height, &quality);
+    self.streamConfig.width = quality.width;
+    self.streamConfig.height = quality.height;
+    self.streamConfig.frameRate = quality.frameRate;
+    self.streamConfig.bitRate = quality.bitRateKbps;
+    self.streamConfig.optimizeGameSettings = quality.optimizeGameSettings;
+}
+
+- (void)startStreamManager {
+    [_reconnectTimer invalidate];
+    _reconnectTimer = nil;
+    [_streamView releaseAllInput];
+    [_streamMan stopStream];
+    _connectionHasStarted = NO;
+    _displays = nil;
+    _streamMan = [[StreamManager alloc] initWithConfig:self.streamConfig
+                                            renderView:_streamView
+                                   connectionCallbacks:self];
+    [_streamQueue addOperation:_streamMan];
+}
+
+- (void)showQualityHint {
+    if (self.streamConfig.mobileQualityHint) {
+        _tipLabel.text = self.streamConfig.userSelectedQuality ?
+            @"Mobile data is active. Your quality choice is in use." :
+            @"Mobile data is active. 1080p, 60 fps, and 8 Mbps are in use.";
+        _tipLabel.hidden = NO;
+        [_tipLabel sizeToFit];
+    }
+    else if (_connectionHasStarted) {
+        _tipLabel.hidden = YES;
+    }
+}
+
+- (void)showReconnectOverlay:(NSString *)message {
+    _streamView.alpha = 0.55;
+    if (_reconnectOverlay == nil) {
+        _reconnectOverlay = [[UIView alloc] initWithFrame:self.view.bounds];
+        _reconnectOverlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        _reconnectOverlay.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.45];
+        _reconnectLabel = [[UILabel alloc] init];
+        _reconnectLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        _reconnectLabel.textColor = [UIColor whiteColor];
+        _reconnectLabel.numberOfLines = 0;
+        _reconnectLabel.textAlignment = NSTextAlignmentCenter;
+        _reconnectLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
+        [_reconnectOverlay addSubview:_reconnectLabel];
+        UIButton *cancel = [UIButton buttonWithType:UIButtonTypeSystem];
+        cancel.translatesAutoresizingMaskIntoConstraints = NO;
+        [cancel setTitle:@"Cancel" forState:UIControlStateNormal];
+        [cancel addTarget:self action:@selector(cancelReconnect) forControlEvents:UIControlEventTouchUpInside];
+        [_reconnectOverlay addSubview:cancel];
+        [NSLayoutConstraint activateConstraints:@[
+            [_reconnectLabel.centerXAnchor constraintEqualToAnchor:_reconnectOverlay.centerXAnchor],
+            [_reconnectLabel.centerYAnchor constraintEqualToAnchor:_reconnectOverlay.centerYAnchor],
+            [_reconnectLabel.widthAnchor constraintLessThanOrEqualToAnchor:_reconnectOverlay.widthAnchor multiplier:0.8],
+            [cancel.centerXAnchor constraintEqualToAnchor:_reconnectLabel.centerXAnchor],
+            [cancel.topAnchor constraintEqualToAnchor:_reconnectLabel.bottomAnchor constant:20],
+        ]];
+        [self.view addSubview:_reconnectOverlay];
+    }
+    else {
+        [self.view bringSubviewToFront:_reconnectOverlay];
+    }
+    _reconnectLabel.text = message;
+    _reconnectOverlay.hidden = NO;
+}
+
+- (void)hideReconnectOverlay {
+    _reconnectOverlay.hidden = YES;
+    _streamView.alpha = 1.0;
+}
+
+- (void)cancelReconnect {
+    [self returnToMainFrame];
+}
+
+- (BOOL)scheduleReconnectAttempt {
+    if (_manualDisconnect || _monitorSwitchInProgress) {
+        return NO;
+    }
+    uint64_t now = (uint64_t)(CACurrentMediaTime() * 1000.0);
+    ProductivityReconnectStart(&_reconnectPolicy, now);
+    unsigned int delay = 0;
+    if (!ProductivityReconnectNextDelay(&_reconnectPolicy, now, &delay)) {
+        return NO;
+    }
+    self.streamConfig.resumeOnly = YES;
+    self.streamConfig.allowDisplayFallback = YES;
+    [self showReconnectOverlay:[NSString stringWithFormat:@"Reconnecting... next attempt in %u s. Cancel stops retrying.", delay]];
+    __weak typeof(self) weakSelf = self;
+    _reconnectTimer = [NSTimer scheduledTimerWithTimeInterval:delay repeats:NO block:^(NSTimer *timer) {
+        [weakSelf startStreamManager];
+    }];
+    return YES;
+}
+
+- (void)beginNetworkReconnect {
+    [_streamView releaseAllInput];
+    [_streamMan stopStream];
+    [self scheduleReconnectAttempt];
+}
+
+- (void)setupSessionChrome {
+    UIButtonConfiguration *configuration = [UIButtonConfiguration grayButtonConfiguration];
+    configuration.title = @"Session";
+    _sessionHandle = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
+    _sessionHandle.accessibilityIdentifier = @"productivity.session.handle";
+    _sessionHandle.frame = CGRectMake(0, 0, 82, 36);
+    [_sessionHandle addTarget:self action:@selector(showSessionMenu) forControlEvents:UIControlEventTouchUpInside];
+    UIPanGestureRecognizer *move = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(moveSessionHandle:)];
+    [_sessionHandle addGestureRecognizer:move];
+    [self.view addSubview:_sessionHandle];
+    [self layoutSessionHandle];
+
+    UITapGestureRecognizer *restore = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(restoreSessionHandle)];
+    restore.numberOfTouchesRequired = 4;
+    restore.allowedTouchTypes = @[@(UITouchTypeDirect)];
+    [self.view addGestureRecognizer:restore];
+
+    __weak typeof(self) weakSelf = self;
+    _networkMonitor = [[ProductivityNetworkMonitor alloc] initWithChangeHandler:^(BOOL available, BOOL metered, BOOL cellular) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf networkPathAvailable:available metered:metered cellular:cellular];
+        });
+    }];
+    [_networkMonitor start];
+}
+
+- (void)layoutSessionHandle {
+    UIEdgeInsets safe = self.view.safeAreaInsets;
+    CGRect bounds = self.view.bounds;
+    CGPoint center = _sessionHandle.center;
+    if (center.x <= 0 || center.y <= 0) {
+        center.x = bounds.size.width - safe.right - 42;
+        center.y = CGRectGetMidY(bounds);
+    }
+    center.x = MIN(MAX(center.x, safe.left + 41), bounds.size.width - safe.right - 41);
+    center.y = MIN(MAX(center.y, safe.top + 18), bounds.size.height - safe.bottom - 18);
+    _sessionHandle.center = center;
+}
+
+- (void)moveSessionHandle:(UIPanGestureRecognizer *)gesture {
+    CGPoint translation = [gesture translationInView:self.view];
+    _sessionHandle.center = CGPointMake(_sessionHandle.center.x + translation.x,
+                                        _sessionHandle.center.y + translation.y);
+    [gesture setTranslation:CGPointZero inView:self.view];
+    if (gesture.state == UIGestureRecognizerStateEnded) {
+        CGFloat left = _sessionHandle.center.x;
+        CGFloat right = self.view.bounds.size.width - _sessionHandle.center.x;
+        _sessionHandle.center = CGPointMake(left < right ? 41 : self.view.bounds.size.width - 41,
+                                            _sessionHandle.center.y);
+    }
+    [self layoutSessionHandle];
+}
+
+- (void)restoreSessionHandle {
+    _sessionHandle.hidden = NO;
+}
+
+- (void)networkPathAvailable:(BOOL)available metered:(BOOL)metered cellular:(BOOL)cellular {
+    BOOL initialMobile = !_hasNetworkPath && metered && !self.streamConfig.userSelectedQuality;
+    BOOL changed = _hasNetworkPath && (_networkWasAvailable != available || _wasMetered != metered || _usedCellular != cellular);
+    _networkWasAvailable = available;
+    _wasMetered = metered;
+    _usedCellular = cellular;
+    _hasNetworkPath = YES;
+    self.streamConfig.mobileQualityHint = metered;
+    if (!self.streamConfig.userSelectedQuality) {
+        [self applySelectedQuality];
+    }
+    [self showQualityHint];
+    if (changed && _connectionHasStarted && !_manualDisconnect) {
+        [self beginNetworkReconnect];
+    }
+    else if (initialMobile && !_manualDisconnect) {
+        [self startStreamManager];
+    }
+}
+
+- (void)showSessionMenu {
+    ProductivityMenuViewController *menu = [[ProductivityMenuViewController alloc] initWithDelegate:self];
+    menu.displays = _displays;
+    menu.directTouch = _streamView.directTouchMode;
+    menu.mobileQualityHint = self.streamConfig.mobileQualityHint;
+    menu.quality = self.streamConfig.qualityPreset;
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:menu];
+    navigation.modalPresentationStyle = UIModalPresentationFormSheet;
+    [self presentViewController:navigation animated:YES completion:nil];
+}
+
+- (void)dismissSessionMenuThen:(dispatch_block_t)action {
+    [self dismissViewControllerAnimated:YES completion:action];
+}
+
+- (void)menuChoseDisplay:(NSString *)displayName {
+    if ([self.streamConfig.activeDisplayName isEqualToString:displayName]) {
+        [self dismissSessionMenuThen:nil];
+        return;
+    }
+    _previousDisplayName = self.streamConfig.activeDisplayName ?: self.streamConfig.displayName ?: @"";
+    NSString* selectedDisplay = [displayName copy];
+    _monitorFailureMessage = nil;
+    _monitorFallbackInProgress = NO;
+    _monitorSwitchInProgress = YES;
+    self.streamConfig.displayName = selectedDisplay;
+    self.streamConfig.resumeOnly = YES;
+    self.streamConfig.allowDisplayFallback = NO;
+    [self showReconnectOverlay:@"Changing monitor..."];
+    [self dismissSessionMenuThen:^{ [self startStreamManager]; }];
+}
+
+- (void)menuChoseQuality:(ProductivityQuality)quality {
+    _requestedQuality = quality;
+    self.streamConfig.userSelectedQuality = YES;
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:YES forKey:@"ProductivityQualityChosen"];
+    [defaults setInteger:quality forKey:@"ProductivityQualityPreset"];
+    [self applySelectedQuality];
+    [self showReconnectOverlay:@"Changing quality..."];
+    self.streamConfig.resumeOnly = YES;
+    [self dismissSessionMenuThen:^{ [self startStreamManager]; }];
+}
+
+- (void)menuRequestedKeyboard {
+    [self dismissSessionMenuThen:^{ [self->_streamView toggleKeyboard]; }];
+}
+
+
+- (void)menuRequestedMouseMode {
+    [self dismissSessionMenuThen:^{
+        [self->_streamView setDirectTouchMode:!self->_streamView.directTouchMode];
+    }];
+}
+
+- (void)menuRequestedDetails {
+    [self dismissSessionMenuThen:^{ [self updateStatsOverlay]; }];
+}
+
+- (void)menuRequestedDisconnect {
+    [self dismissSessionMenuThen:^{ [self returnToMainFrame]; }];
+}
+
+- (void)menuRequestedHideHandle {
+    _sessionHandle.hidden = YES;
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)menuRequestedPaste {
+    [_streamMan pasteFromUserAction];
+}
+
+- (BOOL)handleMonitorFailure:(NSString *)message {
+    if (!_monitorSwitchInProgress) {
+        return NO;
+    }
+    [_streamMan stopStream];
+    if (!_monitorFallbackInProgress) {
+        _monitorFallbackInProgress = YES;
+        _monitorFailureMessage = [NSString stringWithFormat:@"%@ Returning to the previous monitor.", message];
+        self.streamConfig.displayName = _previousDisplayName ?: @"";
+        self.streamConfig.allowDisplayFallback = YES;
+        self.streamConfig.resumeOnly = YES;
+        [self showReconnectOverlay:_monitorFailureMessage];
+        [self startStreamManager];
+    }
+    else {
+        _monitorSwitchInProgress = NO;
+        [self hideReconnectOverlay];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Monitor failed"
+                                                                       message:_monitorFailureMessage
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            [self returnToMainFrame];
+        }]];
+        [self presentViewController:alert animated:YES completion:nil];
+    }
+    return YES;
+}
+
+- (void)displayListUpdated:(NSArray *)displays {
+    _displays = displays;
+}
+
+- (void)displayAssignmentUpdated {
+    if (self.streamConfig.hasDisplayAssignment && self.streamConfig.activeDisplayName.length > 0) {
+        [[NSUserDefaults standardUserDefaults] setObject:self.streamConfig.activeDisplayName forKey:[self monitorDefaultsKey]];
+    }
+}
+
+- (void)displayFellBackToDefault {
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:[self monitorDefaultsKey]];
+    _tipLabel.text = @"The saved monitor is gone. Using the default monitor.";
+    _tipLabel.hidden = NO;
+}
+
+- (void)pairingLost {
+    _manualDisconnect = YES;
+    ProductivityReconnectStop(&_reconnectPolicy);
+    [_reconnectTimer invalidate];
+}
+
+- (BOOL)canRetryTermination:(int)errorCode {
+    switch (errorCode) {
+        case ML_ERROR_GRACEFUL_TERMINATION:
+        case ML_ERROR_NO_VIDEO_TRAFFIC:
+        case ML_ERROR_NO_VIDEO_FRAME:
+        case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
+        case ML_ERROR_PROTECTED_CONTENT:
+        case ML_ERROR_FRAME_CONVERSION:
+            return NO;
+        default:
+            return YES;
+    }
+}
+
+- (NSArray<UIKeyCommand *> *)keyCommands {
+    return @[
+        [UIKeyCommand keyCommandWithInput:@"m" modifierFlags:UIKeyModifierCommand action:@selector(showSessionMenu)],
+        [UIKeyCommand keyCommandWithInput:@"k" modifierFlags:UIKeyModifierCommand action:@selector(hardwareKeyboard)],
+        [UIKeyCommand keyCommandWithInput:@"q" modifierFlags:UIKeyModifierCommand action:@selector(showSessionMenu)],
+        [UIKeyCommand keyCommandWithInput:@"i" modifierFlags:UIKeyModifierCommand action:@selector(updateStatsOverlay)],
+        [UIKeyCommand keyCommandWithInput:@"w" modifierFlags:UIKeyModifierCommand | UIKeyModifierShift action:@selector(returnToMainFrame)],
+    ];
+}
+
+- (void)hardwareKeyboard {
+    [_streamView toggleKeyboard];
+}
+#endif
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
@@ -251,7 +659,25 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     if (_overlayView != nil) {
         _overlayView.center = CGPointMake(bounds.size.width / 2, _overlayView.frame.size.height / 2);
     }
+#if !TARGET_OS_TV
+    [self layoutSessionHandle];
+#endif
 }
+
+#if !TARGET_OS_TV
+- (void)scrollViewWillBeginZooming:(UIScrollView *)scrollView withView:(UIView *)view {
+    _zoomAnchorInVideo = [scrollView.pinchGestureRecognizer locationInView:_streamView];
+}
+
+- (void)scrollViewDidZoom:(UIScrollView *)scrollView {
+    scrollView.panGestureRecognizer.enabled = scrollView.zoomScale > 1.001;
+    if (scrollView.pinchGestureRecognizer.state == UIGestureRecognizerStateChanged) {
+        CGPoint anchor = [scrollView.pinchGestureRecognizer locationInView:scrollView];
+        scrollView.contentOffset = CGPointMake(_zoomAnchorInVideo.x * scrollView.zoomScale - anchor.x,
+                                               _zoomAnchorInVideo.y * scrollView.zoomScale - anchor.y);
+    }
+}
+#endif
 
 - (UIView *)viewForZoomingInScrollView:(UIScrollView *)scrollView {
     return _streamView;
@@ -260,6 +686,12 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 - (void)willMoveToParentViewController:(UIViewController *)parent {
     // Only cleanup when we're being destroyed
     if (parent == nil) {
+#if !TARGET_OS_TV
+        _manualDisconnect = YES;
+        [_reconnectTimer invalidate];
+        [_networkMonitor stop];
+        [_streamView releaseAllInput];
+#endif
         [self updatePreferredDisplayMode:NO];
         [_statsUpdateTimer invalidate];
         _statsUpdateTimer = nil;
@@ -348,11 +780,21 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 }
 
 - (void) returnToMainFrame {
+#if !TARGET_OS_TV
+    _manualDisconnect = YES;
+    ProductivityReconnectStop(&_reconnectPolicy);
+    [_reconnectTimer invalidate];
+    _reconnectTimer = nil;
+    [_streamView releaseAllInput];
+#endif
     [self.navigationController popToRootViewControllerAnimated:YES];
 }
 
 // This will fire if the user opens control center or gets a low battery message
 - (void)applicationWillResignActive:(NSNotification *)notification {
+#if !TARGET_OS_TV
+    [_streamView releaseAllInput];
+#endif
     if (_inactivityTimer != nil) {
         [_inactivityTimer invalidate];
     }
@@ -377,6 +819,12 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 }
 
 - (void)applicationDidBecomeActive:(NSNotification *)notification {
+#if !TARGET_OS_TV
+    if (_resumeAfterBackground && !_manualDisconnect) {
+        _resumeAfterBackground = NO;
+        [self beginNetworkReconnect];
+    }
+#endif
     // Stop the background timer, since we're foregrounded again
     if (_inactivityTimer != nil) {
         Log(LOG_I, @"Stopping inactivity timer after becoming active again");
@@ -387,14 +835,22 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 
 // This fires when the home button is pressed
 - (void)applicationDidEnterBackground:(UIApplication *)application {
-    Log(LOG_I, @"Terminating stream immediately for backgrounding");
+#if !TARGET_OS_TV
+    Log(LOG_I, @"Pausing stream for backgrounding");
+    [_streamView releaseAllInput];
+    [_streamMan resetRendererAfterBackground];
+    _resumeAfterBackground = !_manualDisconnect;
+    [_streamMan stopStream];
+#endif
 
     if (_inactivityTimer != nil) {
         [_inactivityTimer invalidate];
         _inactivityTimer = nil;
     }
     
+#if TARGET_OS_TV
     [self returnToMainFrame];
+#endif
 }
 
 #if !TARGET_OS_TV
@@ -415,11 +871,29 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 
 - (void) connectionStarted {
     Log(LOG_I, @"Connection started");
+#if !TARGET_OS_TV
+    _connectionHasStarted = YES;
+    ProductivityReconnectStop(&_reconnectPolicy);
+    [self hideReconnectOverlay];
+    if (_monitorSwitchInProgress) {
+        _monitorSwitchInProgress = NO;
+        if (_monitorFailureMessage != nil) {
+            NSString *message = _monitorFailureMessage;
+            _monitorFailureMessage = nil;
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Monitor restored" message:message preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [self presentViewController:alert animated:YES completion:nil];
+        }
+    }
+#endif
 
     // Leave the spinner spinning until it's obscured by
     // the first frame of video.
     _stageLabel.hidden = YES;
     _tipLabel.hidden = YES;
+#if !TARGET_OS_TV
+    [self showQualityHint];
+#endif
     
     [_streamView showOnScreenControls];
     
@@ -443,6 +917,15 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 
 - (void)connectionTerminated:(int)errorCode portTestResults:(unsigned int)portTestResults {
     Log(LOG_I, @"Connection terminated: %d", errorCode);
+#if !TARGET_OS_TV
+    _connectionHasStarted = NO;
+    if (errorCode != ML_ERROR_GRACEFUL_TERMINATION && [self handleMonitorFailure:@"The selected monitor did not start."]) {
+        return;
+    }
+    if (!_manualDisconnect && [self canRetryTermination:errorCode] && [self scheduleReconnectAttempt]) {
+        return;
+    }
+#endif
 
     // Allow the display to go to sleep now
     [UIApplication sharedApplication].idleTimerDisabled = NO;
@@ -530,6 +1013,14 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 
 - (void) stageFailed:(const char*)stageName withError:(int)errorCode portTestFlags:(int)portTestFlags portTestResults:(unsigned int)portTestResults {
     Log(LOG_I, @"Stage %s failed: %d", stageName, errorCode);
+#if !TARGET_OS_TV
+    if ([self handleMonitorFailure:@"The selected monitor did not start."]) {
+        return;
+    }
+    if (!_manualDisconnect && [self canRetryTermination:errorCode] && [self scheduleReconnectAttempt]) {
+        return;
+    }
+#endif
 
     // Allow the display to go to sleep now
     [UIApplication sharedApplication].idleTimerDisabled = NO;
@@ -556,6 +1047,14 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
 
 - (void) launchFailed:(NSString*)message {
     Log(LOG_I, @"Launch failed: %@", message);
+#if !TARGET_OS_TV
+    if ([self handleMonitorFailure:message]) {
+        return;
+    }
+    if (!_manualDisconnect && [self scheduleReconnectAttempt]) {
+        return;
+    }
+#endif
 
     // Allow the display to go to sleep now
     [UIApplication sharedApplication].idleTimerDisabled = NO;
@@ -734,11 +1233,13 @@ static const CGFloat MIN_EXIT_SWIPE_DISTANCE = 100;
     return NO;
 }
 
+#if defined(__IPHONE_27_1) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_1
 - (UIVerticalBarBehavior)preferredVerticalBarBehavior API_AVAILABLE(ios(27.1)) {
     // The stream is fullscreen video, so keep the vertical bar on
     // displays like the inner display of iPhone Duo out of the way
     return UIVerticalBarBehaviorDisabled;
 }
+#endif
 
 - (BOOL)prefersPointerLocked {
     // Pointer lock breaks the UIKit mouse APIs, which is a problem because

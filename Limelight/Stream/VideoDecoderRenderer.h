@@ -20,6 +20,7 @@
 - (void)start;
 - (void)stop;
 - (void)setHdrMode:(BOOL)enabled;
+- (void)resetAfterBackground;
 
 - (int)submitDecodeUnit:(PDECODE_UNIT)du;
 

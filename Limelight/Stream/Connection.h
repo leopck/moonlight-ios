@@ -8,6 +8,9 @@
 
 #import "VideoDecoderRenderer.h"
 #import "StreamConfiguration.h"
+#if !TARGET_OS_TV
+@class ProductivityClipboard;
+#endif
 
 #define CONN_TEST_SERVER "ios.conntest.moonlight-stream.org"
 
@@ -30,5 +33,9 @@ typedef struct {
 -(void) terminate;
 -(BOOL) getVideoStats:(video_stats_t*)stats;
 -(NSString*) getActiveCodecName;
+#if !TARGET_OS_TV
+-(ProductivityClipboard*) clipboard;
+-(void) resetRendererAfterBackground;
+#endif
 
 @end

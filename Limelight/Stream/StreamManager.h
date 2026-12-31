@@ -16,5 +16,7 @@
 - (void) stopStream;
 
 - (NSString*) getStatsOverlayText;
+- (void) pasteFromUserAction;
+- (void) resetRendererAfterBackground;
 
 @end

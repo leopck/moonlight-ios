@@ -8,6 +8,9 @@
 
 #import "Connection.h"
 #import "Utils.h"
+#if !TARGET_OS_TV
+#import "ProductivityClipboard.h"
+#endif
 
 #import <VideoToolbox/VideoToolbox.h>
 
@@ -18,6 +21,9 @@
 
 #include "Limelight.h"
 #include "opus_multistream.h"
+#if !TARGET_OS_TV
+#include <unistd.h>
+#endif
 
 @implementation Connection {
     SERVER_INFORMATION _serverInfo;
@@ -32,6 +38,9 @@
     VideoDecoderRenderer* _renderer;
     id<ConnectionCallbacks> _connectionCallbacks;
     BOOL _terminated;
+#if !TARGET_OS_TV
+    ProductivityClipboard* _clipboard;
+#endif
 }
 
 static dispatch_queue_t connectionLifecycleQueue;
@@ -330,6 +339,37 @@ void ClConnectionStarted(void)
     [getActiveCallbacks() connectionStarted];
 }
 
+#if !TARGET_OS_TV
+static ProductivityClipboard* getActiveClipboard(void)
+{
+    @synchronized ([Connection class]) {
+        if (activeConnection == nil || activeConnection->_terminated) {
+            return nil;
+        }
+        return activeConnection->_clipboard;
+    }
+}
+
+void ClClipboardReceived(uint32_t formatId, uint64_t totalBytes, int fd)
+{
+    ProductivityClipboard* clipboard = getActiveClipboard();
+    if (formatId != LI_CLIPBOARD_FORMAT_SNAPSHOT || clipboard == nil) {
+        // The callback owns the descriptor even when the stream is shutting down.
+        close(fd);
+        return;
+    }
+    [clipboard receiveDescriptor:fd];
+}
+
+void ClClipboardBufferReceived(uint32_t formatId, const void* data, size_t length)
+{
+    if (formatId == LI_CLIPBOARD_FORMAT_SNAPSHOT) {
+        NSData* snapshot = [NSData dataWithBytes:data length:length];
+        [getActiveClipboard() receiveSnapshotData:snapshot];
+    }
+}
+#endif
+
 void ClConnectionTerminated(int errorCode)
 {
     id<ConnectionCallbacks> callbacks = getActiveCallbacks();
@@ -376,6 +416,9 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
 
 -(void) terminate
 {
+#if !TARGET_OS_TV
+    [_clipboard shutdown];
+#endif
     BOOL shouldInterrupt = NO;
     @synchronized ([Connection class]) {
         if (_terminated) {
@@ -410,6 +453,9 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
         }
         self->_renderer = nil;
         self->_connectionCallbacks = nil;
+#if !TARGET_OS_TV
+        self->_clipboard = nil;
+#endif
     });
 }
 
@@ -451,6 +497,9 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
 
     _renderer = myRenderer;
     _connectionCallbacks = callbacks;
+#if !TARGET_OS_TV
+    _clipboard = [[ProductivityClipboard alloc] init];
+#endif
 
     LiInitializeStreamConfiguration(&_streamConfig);
     _streamConfig.width = config.width;
@@ -459,6 +508,9 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _streamConfig.bitrate = config.bitRate;
     _streamConfig.supportedVideoFormats = config.supportedVideoFormats;
     _streamConfig.audioConfiguration = config.audioConfiguration;
+#if !TARGET_OS_TV
+    _streamConfig.clientFeatures = LI_FF_CLIPBOARD_V1;
+#endif
     
     // Since we require iOS 12 or above, we're guaranteed to be running
     // on a 64-bit device with ARMv8 crypto instructions, so we don't
@@ -507,9 +559,25 @@ void ClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t
     _clCallbacks.rumbleTriggers = ClRumbleTriggers;
     _clCallbacks.setMotionEventState = ClSetMotionEventState;
     _clCallbacks.setControllerLED = ClSetControllerLED;
+#if !TARGET_OS_TV
+    _clCallbacks.clipboardReceived = ClClipboardReceived;
+    _clCallbacks.clClipboardBufferReceived = ClClipboardBufferReceived;
+#endif
 
     return self;
 }
+
+#if !TARGET_OS_TV
+-(ProductivityClipboard*) clipboard
+{
+    return _clipboard;
+}
+
+-(void) resetRendererAfterBackground
+{
+    [_renderer resetAfterBackground];
+}
+#endif
 
 -(void) start
 {

@@ -30,6 +30,9 @@
     CGPoint lastTouchDownLocation;
     UITouch* lastTouchUp;
     CGPoint lastTouchUpLocation;
+    BOOL twoFingerGesture;
+    BOOL twoFingerMoved;
+    CGPoint twoFingerLocation;
 }
 
 - (id)initWithView:(StreamView*)view {
@@ -45,7 +48,18 @@
 }
 
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
-    // Ignore touch down events with more than one finger
+    if ([[event allTouches] count] == 2) {
+        [longPressTimer invalidate];
+        longPressTimer = nil;
+        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+        twoFingerGesture = YES;
+        twoFingerMoved = NO;
+        NSArray *active = event.allTouches.allObjects;
+        CGPoint first = [active[0] locationInView:view];
+        CGPoint second = [active[1] locationInView:view];
+        twoFingerLocation = CGPointMake((first.x + second.x) / 2, (first.y + second.y) / 2);
+        return;
+    }
     if ([[event allTouches] count] > 1) {
         return;
     }
@@ -75,7 +89,25 @@
 }
 
 - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
-    // Ignore touch move events with more than one finger
+    if ([[event allTouches] count] == 2 && twoFingerGesture) {
+        NSArray *active = event.allTouches.allObjects;
+        CGPoint first = [active[0] locationInView:view];
+        CGPoint second = [active[1] locationInView:view];
+        CGPoint current = CGPointMake((first.x + second.x) / 2, (first.y + second.y) / 2);
+        CGFloat dx = current.x - twoFingerLocation.x;
+        CGFloat dy = current.y - twoFingerLocation.y;
+        if (fabs(dx) + fabs(dy) >= 1) {
+            twoFingerMoved = YES;
+            if ((short)(dy * 10) != 0) {
+                LiSendHighResScrollEvent((short)(dy * 10));
+            }
+            if ((short)(-dx * 10) != 0) {
+                LiSendHighResHScrollEvent((short)(-dx * 10));
+            }
+            twoFingerLocation = current;
+        }
+        return;
+    }
     if ([[event allTouches] count] > 1) {
         return;
     }
@@ -94,6 +126,17 @@
 }
 
 - (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
+    if ([[event allTouches] count] == [touches count] && twoFingerGesture) {
+        if (!twoFingerMoved) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_RIGHT);
+                usleep(50 * 1000);
+                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
+            });
+        }
+        twoFingerGesture = NO;
+        return;
+    }
     // Only fire this logic if all touches have ended
     if ([[event allTouches] count] == [touches count]) {
         // Cancel the long press timer

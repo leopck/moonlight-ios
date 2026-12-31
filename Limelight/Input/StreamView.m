@@ -16,6 +16,10 @@
 #import "RelativeTouchHandler.h"
 #import "AbsoluteTouchHandler.h"
 #import "KeyboardInputField.h"
+#import "ProductivityKeyBar.h"
+
+@interface StreamView () <ProductivityKeyBarDelegate>
+@end
 
 @implementation StreamView {
     OnScreenControls* onScreenControls;
@@ -44,6 +48,12 @@
 #endif
     
     NSDictionary<NSString *, NSNumber *> *dictCodes;
+#if !TARGET_OS_TV
+    ProductivityKeyBar* productivityKeyBar;
+    ProductivityModifierState modifierState;
+    NSMutableDictionary<NSNumber*, UIKey*>* hardwareKeysDown;
+    StreamConfiguration* streamConfig;
+#endif
 }
 
 - (void) setupStreamView:(ControllerSupport*)controllerSupport
@@ -51,6 +61,9 @@
                   config:(StreamConfiguration*)streamConfig {
     self->interactionDelegate = interactionDelegate;
     self->controllerSupport = controllerSupport;
+#if !TARGET_OS_TV
+    self->streamConfig = streamConfig;
+#endif
     self->streamAspectRatio = (float)streamConfig.width / (float)streamConfig.height;
     
     TemporarySettings* settings = [[[DataManager alloc] init] getSettings];
@@ -60,7 +73,11 @@
     self.clipsToBounds = (videoScalingMode == VIDEO_SCALING_FILL);
 
     keysDown = [[NSMutableSet alloc] init];
+#if !TARGET_OS_TV
+    hardwareKeysDown = [[NSMutableDictionary alloc] init];
+#endif
     keyInputField = [[KeyboardInputField alloc] initWithFrame:CGRectZero];
+    [keyInputField addTarget:self action:@selector(onKeyboardPressed:) forControlEvents:UIControlEventEditingChanged];
     [keyInputField setKeyboardType:UIKeyboardTypeDefault];
     [keyInputField setAutocorrectionType:UITextAutocorrectionTypeNo];
     [keyInputField setAutocapitalizationType:UITextAutocapitalizationTypeNone];
@@ -76,7 +93,15 @@
     self->touchHandler = [[RelativeTouchHandler alloc] initWithView:self];
 #else
     // iOS uses RelativeTouchHandler or AbsoluteTouchHandler depending on user preference
-    if (settings.absoluteTouchMode) {
+    BOOL directTouch = settings.absoluteTouchMode;
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults objectForKey:@"ProductivityMouseModeSet"] == nil) {
+        directTouch = settings.absoluteTouchMode || ProductivityDefaultDirectTouch([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad);
+    }
+    else {
+        directTouch = [defaults boolForKey:@"ProductivityDirectTouch"];
+    }
+    if (directTouch) {
         self->touchHandler = [[AbsoluteTouchHandler alloc] initWithView:self];
     }
     else {
@@ -85,8 +110,8 @@
     
     onScreenControls = [[OnScreenControls alloc] initWithView:self controllerSup:controllerSupport streamConfig:streamConfig];
     OnScreenControlsLevel level = (OnScreenControlsLevel)[settings.onscreenControls integerValue];
-    if (settings.absoluteTouchMode) {
-        Log(LOG_I, @"On-screen controls disabled in absolute touch mode");
+    if (directTouch) {
+        Log(LOG_I, @"On-screen controls disabled in Direct touch mode");
         [onScreenControls setLevel:OnScreenControlsLevelOff];
     }
     else if (level == OnScreenControlsLevelAuto) {
@@ -118,6 +143,7 @@
     UIHoverGestureRecognizer *stylusHoverRecognizer = [[UIHoverGestureRecognizer alloc] initWithTarget:self action:@selector(sendStylusHoverEvent:)];
     stylusHoverRecognizer.allowedTouchTypes = @[@(UITouchTypePencil)];
     [self addGestureRecognizer:stylusHoverRecognizer];
+#if defined(__IPHONE_27_1) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_1
     if (@available(iOS 27.1, *)) {
         lastHingeStatus = UIHingeStatusUnknown;
         __weak typeof(self) weakSelf = self;
@@ -134,6 +160,7 @@
         }];
         [self addInteraction:hingeInteraction];
     }
+#endif
 #endif
     
     // This is critical to ensure keyboard events are delivered to this
@@ -395,99 +422,132 @@
         [touchHandler touchesBegan:touches withEvent:event];
         
         if ([[event allTouches] count] == 3) {
-            if (isInputingText) {
-                Log(LOG_D, @"Closing the keyboard");
-                [keyInputField resignFirstResponder];
-                isInputingText = false;
-            } else {
-                Log(LOG_D, @"Opening the keyboard");
-                // Prepare the textbox used to capture keyboard events.
-                keyInputField.delegate = self;
-                keyInputField.text = @"0";
-#if !TARGET_OS_TV
-                // Prepare the toolbar above the keyboard for more options
-                UIToolbar *customToolbarView = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 44)];
-                
-                UIBarButtonItem *doneBarButton = [self createButtonWithImageNamed:@"DoneIcon.png" backgroundColor:[UIColor clearColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x00 isToggleable:NO];
-                UIBarButtonItem *windowsBarButton = [self createButtonWithImageNamed:@"WindowsIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x5B isToggleable:YES];
-                UIBarButtonItem *tabBarButton = [self createButtonWithImageNamed:@"TabIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x09 isToggleable:NO];
-                UIBarButtonItem *shiftBarButton = [self createButtonWithImageNamed:@"ShiftIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA0 isToggleable:YES];
-                UIBarButtonItem *escapeBarButton = [self createButtonWithImageNamed:@"EscapeIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x1B isToggleable:NO];
-                UIBarButtonItem *controlBarButton = [self createButtonWithImageNamed:@"ControlIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA2 isToggleable:YES];
-                UIBarButtonItem *altBarButton = [self createButtonWithImageNamed:@"AltIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA4 isToggleable:YES];
-                UIBarButtonItem *deleteBarButton = [self createButtonWithImageNamed:@"DeleteIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x2E isToggleable:NO];
-                UIBarButtonItem *flexibleSpace = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-                
-                [customToolbarView setItems:[NSArray arrayWithObjects:doneBarButton, windowsBarButton, escapeBarButton, tabBarButton, shiftBarButton, controlBarButton, altBarButton, deleteBarButton, flexibleSpace, nil]];
-                keyInputField.inputAccessoryView = customToolbarView;
-#endif
-                [keyInputField becomeFirstResponder];
-                [keyInputField addTarget:self action:@selector(onKeyboardPressed:) forControlEvents:UIControlEventEditingChanged];
-                
-                // Undo causes issues for our state management, so turn it off
-                [keyInputField.undoManager disableUndoRegistration];
-                
-                isInputingText = true;
-            }
+            [self toggleKeyboard];
         }
     }
 }
 
-- (UIBarButtonItem *)createButtonWithImageNamed:(NSString *)imageName backgroundColor:(UIColor *)backgroundColor target:(id)target action:(SEL)action keyCode:(NSInteger)keyCode isToggleable:(BOOL)isToggleable {
-    UIImage *image = [UIImage imageNamed:imageName];
-    UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-    config.image = image;
-    config.contentInsets = NSDirectionalEdgeInsetsMake(6, 6, 6, 6);
-    config.background.backgroundColor = backgroundColor;
-    config.background.cornerRadius = 10.0;
-    UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
-    button.frame = CGRectMake(0, 0, 30, 30);
-    button.imageView.contentMode = UIViewContentModeScaleAspectFit;
-    [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
-    objc_setAssociatedObject(button, "keyCode", @(keyCode), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(button, "isToggleable", @(isToggleable), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(button, "isOn", @(NO), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    UIBarButtonItem *barButton = [[UIBarButtonItem alloc] initWithCustomView:button];
-    return barButton;
+- (void)toggleKeyboard {
+#if !TARGET_OS_TV
+    if (isInputingText) {
+        [keyInputField resignFirstResponder];
+        isInputingText = NO;
+        return;
+    }
+    keyInputField.delegate = self;
+    keyInputField.text = @"0";
+    productivityKeyBar = [[ProductivityKeyBar alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 46)];
+    productivityKeyBar.keyDelegate = self;
+    keyInputField.inputAccessoryView = productivityKeyBar;
+    [productivityKeyBar updateModifierState:&modifierState];
+    [keyInputField becomeFirstResponder];
+    [keyInputField.undoManager disableUndoRegistration];
+    isInputingText = YES;
+#endif
 }
 
-- (void)toolbarButtonClicked:(UIButton *)sender {
-    BOOL isToggleable = [objc_getAssociatedObject(sender, "isToggleable") boolValue];
-    BOOL isOn = [objc_getAssociatedObject(sender, "isOn") boolValue];
-    if (isToggleable){
-        isOn = !isOn;
-        // Update the button's appearance based on its new state
-        UIButtonConfiguration *config = sender.configuration;
-        config.background.backgroundColor = isOn ? [UIColor lightGrayColor] : [UIColor blackColor];
-        sender.configuration = config;
+#if !TARGET_OS_TV
+- (void)productivityKeyboardDone {
+    [self toggleKeyboard];
+}
+
+- (void)productivityKeyPressed:(NSInteger)keyCode {
+    if (ProductivityIsModifier((int16_t)keyCode)) {
+        BOOL wasDown = [keysDown containsObject:@(keyCode)];
+        ProductivityModifier *modifier = ProductivityTapModifier(&modifierState, (int16_t)keyCode);
+        if (modifier->down && !wasDown) {
+            LiSendKeyboardEvent((short)keyCode, KEY_ACTION_DOWN, 0);
+            [keysDown addObject:@(keyCode)];
+        }
+        else if (!modifier->down && wasDown) {
+            LiSendKeyboardEvent((short)keyCode, KEY_ACTION_UP, 0);
+            [keysDown removeObject:@(keyCode)];
+        }
+        [productivityKeyBar updateModifierState:&modifierState];
+        return;
     }
-    // Update the new on/off state of the button
-    objc_setAssociatedObject(sender, "isOn", @(isOn), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    // Get the keyCode parameter and convert to short for key press event
-    short keyCode = [objc_getAssociatedObject(sender, "keyCode") shortValue];
-    // Close keyboard if done button clicked
-    if (!keyCode) {
-        [keyInputField resignFirstResponder];
-        isInputingText = false;
+
+    int16_t releases[4];
+    size_t releaseCount = ProductivityReleaseLatched(&modifierState, releases);
+    NSData *ownedReleases = [NSData dataWithBytes:releases length:releaseCount * sizeof(releases[0])];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        LiSendKeyboardEvent((short)keyCode, KEY_ACTION_DOWN, 0);
+        usleep(50 * 1000);
+        LiSendKeyboardEvent((short)keyCode, KEY_ACTION_UP, 0);
+        const int16_t *releasedKeys = ownedReleases.bytes;
+        for (size_t i = 0; i < releaseCount; i++) {
+            LiSendKeyboardEvent(releasedKeys[i], KEY_ACTION_UP, 0);
+        }
+    });
+    for (size_t i = 0; i < releaseCount; i++) {
+        [keysDown removeObject:@(releases[i])];
+    }
+    [productivityKeyBar updateModifierState:&modifierState];
+}
+
+- (BOOL)directTouchMode {
+    return [touchHandler isKindOfClass:[AbsoluteTouchHandler class]];
+}
+
+- (void)setDirectTouchMode:(BOOL)directTouch {
+    if (self.directTouchMode == directTouch) {
+        return;
+    }
+    [self releaseAllInput];
+    touchHandler = directTouch ? [[AbsoluteTouchHandler alloc] initWithView:self] :
+                                 [[RelativeTouchHandler alloc] initWithView:self];
+    if (directTouch) {
+        [onScreenControls setLevel:OnScreenControlsLevelOff];
     }
     else {
-        // Send key press event using keyCode parameter, toggle if necessary
-        if (isToggleable){
-            if (isOn){
-                LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
-                [keysDown addObject:@(keyCode)];
-            } else {
-                LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
-                [keysDown removeObject:@(keyCode)];
-            }
+        OnScreenControlsLevel level = (OnScreenControlsLevel)[[[[DataManager alloc] init] getSettings].onscreenControls integerValue];
+        if (level == OnScreenControlsLevelAuto) {
+            [controllerSupport initAutoOnScreenControlMode:onScreenControls];
         }
         else {
-            LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
-            usleep(50 * 1000);
-            LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
+            [onScreenControls setLevel:level];
         }
     }
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:YES forKey:@"ProductivityMouseModeSet"];
+    [defaults setBool:directTouch forKey:@"ProductivityDirectTouch"];
 }
+
+- (void)releaseAllInput {
+    int16_t releases[4];
+    size_t count = ProductivityReleaseAllModifiers(&modifierState, releases);
+    for (size_t i = 0; i < count; i++) {
+        LiSendKeyboardEvent(releases[i], KEY_ACTION_UP, 0);
+        [keysDown removeObject:@(releases[i])];
+    }
+    for (NSNumber *keyCode in keysDown) {
+        LiSendKeyboardEvent(keyCode.shortValue, KEY_ACTION_UP, 0);
+    }
+    [keysDown removeAllObjects];
+    for (UIKey *key in hardwareKeysDown.allValues) {
+        [KeyboardSupport sendKeyEvent:key down:NO];
+    }
+    [hardwareKeysDown removeAllObjects];
+    // Touch cancellation can arrive before a matching button-up event.
+    for (short button = BUTTON_LEFT; button <= BUTTON_X2; button++) {
+        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, button);
+    }
+    lastMouseButtonMask = 0;
+    [productivityKeyBar updateModifierState:&modifierState];
+}
+
+- (BOOL)pasteKeyPress:(UIPress *)press {
+    if (press.key == nil ||
+        !((press.key.modifierFlags & UIKeyModifierCommand) || (press.key.modifierFlags & UIKeyModifierControl))) {
+        return NO;
+    }
+    return [[press.key.charactersIgnoringModifiers lowercaseString] isEqualToString:@"v"];
+}
+
+- (void)pasteShortcut:(UIKeyCommand *)command {
+    [interactionDelegate menuRequestedPaste];
+}
+#endif
 
 - (BOOL)handleMouseButtonEvent:(int)buttonAction forTouches:(NSSet *)touches withEvent:(UIEvent *)event {
 #if !TARGET_OS_TV
@@ -587,10 +647,17 @@
     BOOL handled = NO;
     
     for (UIPress* press in presses) {
-        // For now, we'll treated it as handled if we handle at least one of the
-        // UIPress events inside the set.
+#if !TARGET_OS_TV
+        if ([self pasteKeyPress:press]) {
+            [interactionDelegate menuRequestedPaste];
+            handled = YES;
+            continue;
+        }
+        if (press.key != nil) {
+            hardwareKeysDown[@(press.key.keyCode)] = press.key;
+        }
+#endif
         if ([KeyboardSupport sendKeyEventForPress:press down:YES]) {
-            // This will prevent the legacy UITextField from receiving the event
             handled = YES;
         }
     }
@@ -604,10 +671,16 @@
     BOOL handled = NO;
     
     for (UIPress* press in presses) {
-        // For now, we'll treated it as handled if we handle at least one of the
-        // UIPress events inside the set.
+#if !TARGET_OS_TV
+        if ([self pasteKeyPress:press]) {
+            handled = YES;
+            continue;
+        }
+        if (press.key != nil) {
+            [hardwareKeysDown removeObjectForKey:@(press.key.keyCode)];
+        }
+#endif
         if ([KeyboardSupport sendKeyEventForPress:press down:NO]) {
-            // This will prevent the legacy UITextField from receiving the event
             handled = YES;
         }
     }
@@ -615,6 +688,18 @@
     if (!handled) {
         [super pressesEnded:presses withEvent:event];
     }
+}
+
+- (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+    for (UIPress *press in presses) {
+#if !TARGET_OS_TV
+        if (press.key != nil) {
+            [hardwareKeysDown removeObjectForKey:@(press.key.keyCode)];
+        }
+#endif
+        [KeyboardSupport sendKeyEventForPress:press down:NO];
+    }
+    [super pressesCancelled:presses withEvent:event];
 }
 
 - (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
@@ -676,7 +761,22 @@
     // mouse motion when using a Citrix X1 mouse.
     if (normalizedLocation.x != lastMouseX || normalizedLocation.y != lastMouseY || !isMouse) {
         if (lastMouseX != 0 || lastMouseY != 0 || !isMouse) {
-            LiSendMousePositionEvent(normalizedLocation.x, normalizedLocation.y, videoSize.width, videoSize.height);
+            if (streamConfig.hasDisplayAssignment) {
+                ProductivityDisplayGeometry geometry = {
+                    streamConfig.displayX, streamConfig.displayY,
+                    streamConfig.displayWidth, streamConfig.displayHeight,
+                    streamConfig.desktopX, streamConfig.desktopY,
+                    streamConfig.desktopWidth, streamConfig.desktopHeight,
+                };
+                int16_t hostX, hostY;
+                if (ProductivityMapDisplayPoint(&geometry, normalizedLocation.x, normalizedLocation.y,
+                                                videoSize.width, videoSize.height, &hostX, &hostY)) {
+                    LiSendMousePositionEvent(hostX, hostY, streamConfig.desktopWidth, streamConfig.desktopHeight);
+                }
+            }
+            else {
+                LiSendMousePositionEvent(normalizedLocation.x, normalizedLocation.y, videoSize.width, videoSize.height);
+            }
         }
         
         if (isMouse) {
@@ -804,10 +904,14 @@
 }
 
 - (void)textFieldDidEndEditing:(UITextField *)textField {
+#if !TARGET_OS_TV
+    [self releaseAllInput];
+#else
     for (NSNumber* keyCode in keysDown) {
         LiSendKeyboardEvent([keyCode shortValue], KEY_ACTION_UP, 0);
     }
     [keysDown removeAllObjects];
+#endif
 }
 
 - (void)onKeyboardPressed:(UITextField *)textField {
@@ -888,6 +992,10 @@
     NSString *charset = @"qwertyuiopasdfghjklzxcvbnm1234567890\t§[]\\'\"/.,`<>-´ç+`¡'º;ñ= ";
     
     NSMutableArray<UIKeyCommand *> * commands = [NSMutableArray<UIKeyCommand *> array];
+#if !TARGET_OS_TV
+    [commands addObject:[UIKeyCommand keyCommandWithInput:@"v" modifierFlags:UIKeyModifierCommand action:@selector(pasteShortcut:)]];
+    [commands addObject:[UIKeyCommand keyCommandWithInput:@"v" modifierFlags:UIKeyModifierControl action:@selector(pasteShortcut:)]];
+#endif
     dictCodes = [[NSDictionary alloc] initWithObjectsAndKeys: [NSNumber numberWithInt: 0x0d], @"\r", [NSNumber numberWithInt: 0x08], @"\b", [NSNumber numberWithInt: 0x1b], UIKeyInputEscape, [NSNumber numberWithInt: 0x28], UIKeyInputDownArrow, [NSNumber numberWithInt: 0x26], UIKeyInputUpArrow, [NSNumber numberWithInt: 0x25], UIKeyInputLeftArrow, [NSNumber numberWithInt: 0x27], UIKeyInputRightArrow, nil];
     
     [charset enumerateSubstringsInRange:NSMakeRange(0, charset.length)

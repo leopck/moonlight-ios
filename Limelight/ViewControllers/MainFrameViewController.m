@@ -26,6 +26,9 @@
 #import "TemporaryApp.h"
 #import "IdManager.h"
 #import "ConnectionHelper.h"
+#if !TARGET_OS_TV
+#import "ProductivityPages.h"
+#endif
 
 #if !TARGET_OS_TV
 #import "SettingsViewController.h"
@@ -650,7 +653,15 @@ static NSMutableSet* hostList;
 
 - (void) addHostClicked {
     Log(LOG_D, @"Clicked add host");
-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add Host Manually" message:@"If Moonlight doesn't find your local gaming PC automatically,\nenter the IP address of your PC" preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add computer" message:@"Enter the PC address, its Tailscale machine name, or its 100.x Tailscale address." preferredStyle:UIAlertControllerStyleAlert];
+#if !TARGET_OS_TV
+    [alertController addAction:[UIAlertAction actionWithTitle:@"Away from home help" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [ProductivityPages showAwayHelpFrom:[self activeViewController]];
+    }]];
+    [alertController addAction:[UIAlertAction actionWithTitle:@"About SecondDesk" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [ProductivityPages showAboutFrom:[self activeViewController]];
+    }]];
+#endif
     [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [alertController addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
         NSString* hostAddress = [((UITextField*)[[alertController textFields] objectAtIndex:0]).text trim];
@@ -674,8 +685,24 @@ static NSMutableSet* hostList;
                         }
                         
                         dispatch_async(dispatch_get_main_queue(), ^{
-                            UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:@"Add Host Manually" message:error preferredStyle:UIAlertControllerStyleAlert];
+#if !TARGET_OS_TV
+                            BOOL awayFromHome = ![Utils isActiveNetworkVPN];
+                            if (awayFromHome) {
+                                error = [error stringByAppendingString:@"\n\nYou seem to be away from home. Turn on Tailscale and try again"];
+                            }
+#endif
+                            UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:@"Add computer" message:error preferredStyle:UIAlertControllerStyleAlert];
                             [Utils addHelpOptionToDialog:hostNotFoundAlert];
+#if !TARGET_OS_TV
+                            if (awayFromHome) {
+                                [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:@"Open Tailscale" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                                    [ProductivityPages openTailscale];
+                                }]];
+                                [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:@"Try again" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                                    [self addHostClicked];
+                                }]];
+                            }
+#endif
                             [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
                             [self hideLoadingFrame:^{
                                 [[self activeViewController] presentViewController:hostNotFoundAlert animated:YES completion:nil];

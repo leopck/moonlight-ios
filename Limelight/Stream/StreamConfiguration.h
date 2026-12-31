@@ -33,4 +33,22 @@
 @property NSData* serverCert;
 @property NSString* serverId;
 
+// Productivity state is kept with each attempt so resume uses the same display.
+@property NSString* displayName;
+@property NSString* activeDisplayName;
+@property BOOL hasDisplayAssignment;
+@property int displayX;
+@property int displayY;
+@property int displayWidth;
+@property int displayHeight;
+@property int desktopX;
+@property int desktopY;
+@property int desktopWidth;
+@property int desktopHeight;
+@property BOOL resumeOnly;
+@property BOOL allowDisplayFallback;
+@property int qualityPreset;
+@property BOOL userSelectedQuality;
+@property BOOL mobileQualityHint;
+
 @end
